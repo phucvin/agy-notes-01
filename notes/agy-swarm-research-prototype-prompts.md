@@ -15,7 +15,7 @@ Give the swarm coordinator four concrete elements:
 
 ---
 
-## 7 Example Prompts
+## 8 Example Prompts
 
 ### 1. Zero-Copy Multi-Module Wasm-Like VM for C/Rust (Clean-Slate `optrich-vm-03` Equivalent)
 
@@ -181,6 +181,35 @@ How to organize the swarm:
 Deliverables:
 - Evaluation report comparing retrieval quality vs. indexing/query cost.
 - Both runnable prototypes + query evaluation harness.
+```
+
+---
+
+### 8. Rust/Wasm Code Splitting & Demand-Paged Lazy Loading on a Custom Wasmi Engine
+
+```text
+/swarm Research and prototype transparent code splitting and demand-paged lazy function loading for large Rust-compiled WebAssembly binaries by customizing the Wasmi engine (Rust), with zero changes or `async` boundaries required in the guest Rust code.
+
+Constraints:
+- Guest Rust code must compile normally (`rustc` + LTO) without manual split macros, `async` wrappers, or JSPI/Asyncify.
+- When only a small subset of a large `.wasm` executes, the runtime must avoid reading, validating, or compiling unexecuted function bodies—and support bounding compiled-code memory.
+
+How to organize the swarm:
+1. Research track (parallel):
+   - Deep-dive into Wasmi's `CompilationMode::Lazy` internals: how `wasmparser` records function byte slices, where uncompiled bodies live in `CodeMap` / `EngineFunc`, how first-call lazy translation is triggered and patched, and what it takes to safely evict/re-arm cold compiled functions.
+   - Analyze splitting & clustering strategies: per-function blob store vs. call-graph / Rust-module clusters (via `name`/DWARF sections), content-addressed integrity hashing, and how to handle `wasm-split` + synchronous host trampolines as an alternative.
+2. Prototype track (build 2 competing prototypes in separate workspaces):
+   - Prototype A (Custom Wasmi + Stripped Demand-Paged Code Store): Build a `wasmparser`/`wasm-encoder` post-build stripper that extracts `code` section bodies into an indexed/clustered external blob store (leaving a tiny skeleton `.wasm`), and customize Wasmi's lazy-translation path to synchronously fetch function blobs/clusters on first call, validate + compile them on demand, and optionally evict cold functions under a configurable memory cap.
+   - Prototype B (`wasm-split` + Synchronous Wasmi Trampolines, plus stock Wasmi `CompilationMode::Lazy` baseline): Split the same `.wasm` with Binaryen's `wasm-split` (or a minimal splitter) and wire synchronous host trampolines in Wasmi to load chunks into shared `Memory`/`Table` on first call.
+3. Verification & Benchmark track:
+   - Build a multi-feature Rust-to-Wasm benchmark app (e.g., 4–5 distinct feature modules like JSON, regex, hashing, compression, markdown) compiling to a multi-MB `.wasm`, where each invocation only exercises one feature.
+   - Verify identical output across stock Wasmi (eager & lazy), Prototype A (including under forced cold-function eviction + re-fetch), and Prototype B.
+   - Benchmark startup latency, total bytes read from disk/store, peak RSS, first-call latency, I/O fetch count (per-function vs. clustered), and steady-state execution overhead.
+
+Deliverables:
+- `docs/wasmi-code-splitting-design.md` documenting Wasmi's lazy internals, clustering trade-offs, and eviction design.
+- Runnable stripper CLI, customized Wasmi fork/crates, and multi-feature Rust guest benchmark suite.
+- Quantitative comparison table and recommendation on when to use stripped demand-paged code stores vs. `wasm-split` vs. stock `CompilationMode::Lazy`.
 ```
 
 ---
