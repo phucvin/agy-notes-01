@@ -9,6 +9,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/ms-wasm.md`](notes/ms-wasm.md) — MS-Wasm overview, linear-memory threat model, standardization/adoption status, and why it isn't in production.
 - [`notes/unkernel-fib40-benchmark.md`](notes/unkernel-fib40-benchmark.md) — Naive recursive `fib(40)` benchmarks (Go, GCC, Fil-C, Node.js, Python) on `pithings/unkernel` vs. laptops/cloud VMs and architectural takeaways.
 - [`notes/rust-wasm-code-splitting.md`](notes/rust-wasm-code-splitting.md) — Code splitting and lazy function loading options for Rust-compiled Wasm modules in a customizable non-browser Wasm engine (lazy JIT, stripped code store, `wasm-split`, PIC dynamic linking) with pros and cons.
+- [`notes/wasmi-vs-dlr-wasm-interpreter.md`](notes/wasmi-vs-dlr-wasm-interpreter.md) — Overview and comparison of Wasmi 2.x (accumulator IR, threaded dispatch) and `DLR-FT/wasm-interpreter` (minimal in-place Wasm 2.0 interpreter with side table for safety-critical/avionics).
 
 ## Skills
 
