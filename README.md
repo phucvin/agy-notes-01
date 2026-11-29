@@ -18,3 +18,5 @@ Notes and artifacts from conversations with Antigravity
   - Install globally: `cp -r skills/agy-notes ~/.gemini/config/skills/`
 - [`skills/disk-cleanup`](skills/disk-cleanup/SKILL.md) — Read-only disk usage, cache, package, and clean git repo audit & safe cleanup workflow for Linux.
   - Install globally: `cp -r skills/disk-cleanup ~/.gemini/config/skills/`
+- [`skills/puter-cli-login`](skills/puter-cli-login/SKILL.md) — Install, patch, and log in to Puter CLI (`puter-sh`) on headless/remote machines by printing the browser auth URL and replaying the loopback callback locally.
+  - Install globally: `cp -r skills/puter-cli-login ~/.gemini/config/skills/`
