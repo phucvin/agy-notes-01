@@ -107,3 +107,46 @@ In browsers, loading Wasm chunks is forced to be asynchronous (`fetch` + `WebAss
 ### Recommendation
 - **Option 1** is the simplest starting point if the `.wasm` is already local and the main bottleneck is startup time or RAM.
 - **Option 2** is the cleanest evolution of Option 1 if you also need to minimize network/disk reads or evict cold code—just group function blobs into **call-graph or module clusters** to avoid chatty per-function fetches.
+
+---
+
+## Best Wasm Engines for Option 1 & Option 2
+
+### 1. WAMR (WebAssembly Micro Runtime) — Best overall for Option 1 + 2 with native JIT
+- **Language:** C
+- **Why it fits:**
+  - Ships a **Fast JIT** (single-pass) and **Fast Interpreter**, compiling individual functions in microseconds (low first-call latency spikes).
+  - Its loader (`wasm_loader.c`) cleanly separates module metadata from per-function `code` pointers/sizes, making it straightforward to leave function bodies empty in the skeleton (Option 2) and lazily fetch, JIT-compile, patch, or evict on demand.
+  - Small, modular codebase—much easier to customize than V8 or Wasmtime.
+- **Cons:** Lower peak throughput than Cranelift/LLVM/V8; written in C (manual memory safety when modifying the runtime).
+
+### 2. Wasmi — Best for pure Rust + Option 1 out of the box
+- **Language:** Rust
+- **Why it fits:**
+  - **Built-in Option 1** via `CompilationMode::Lazy` (translates functions to register bytecode on first call).
+  - Clean, modular Rust codebase built on `wasmparser`—hooking Option 2 (fetching raw function bytes from an external store inside the lazy-translation path) is clean and memory-safe.
+- **Cons:** Register-based interpreter only (no native JIT), so CPU-heavy workloads run ~5–10× slower than Cranelift/Wasmtime.
+
+### 3. Wasmtime — Best for peak Rust/native speed (with an AOT `mmap` shortcut)
+- **Language:** Rust (Cranelift optimizing compiler + Winch single-pass baseline compiler)
+- **Caveat:** Architected around compiling a **whole module upfront** into a single immutable ELF-like code artifact (`MmapVec`). Retrofitting true per-function lazy JIT + dynamic patching/eviction requires deep surgery.
+- **Shortcut:** Precompiling to `.cwasm` (AOT) and `mmap`-ing it (or backing it with FUSE/`userfaultfd`/block-level demand paging) lets the OS kernel **demand-page compiled native code on 4 KB boundaries** on first call—giving most of Option 1 (and page-level Option 2) with zero compiler changes.
+
+### 4. Wazero — Best for Go hosts
+- **Language:** Go (zero CGO)
+- **Why it fits:** Small, readable codebase with a fast single-pass compiler (`amd64`/`arm64`); easy to modify `ModuleEngine` for lazy compilation or external function fetching if the host is already Go.
+- **Cons:** Go runtime/GC overhead; slower peak codegen than Cranelift/LLVM.
+
+### 5. V8 (embedded) — Built-in lazy JIT, poor fit for Option 2
+- **Why it fits:** V8's Liftoff baseline JIT supports `--wasm-lazy-compilation` out of the box with top-tier performance.
+- **Cons:** Massive codebase; impractical to customize for a non-standard stripped code store or custom eviction policy.
+
+### Engine Decision Matrix
+
+| Engine | Host Lang | Option 1 Effort | Option 2 Effort | Peak Speed | Best For |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **WAMR** | C (or FFI) | Easy–Medium | **Best** | Good (Fast JIT) | Customizing both Option 1 & 2 with native JIT + eviction |
+| **Wasmi** | Rust | **Built-in** | **Easy** | Moderate (Interpreter) | Cleanest Rust implementation if interpreter speed is enough |
+| **Wasmtime** | Rust | Hard (JIT) / **Trivial (AOT `mmap`)** | Hard (JIT) / Medium (pager) | **Best** | Peak native speed; best if AOT + OS demand-paging works |
+| **Wazero** | Go | Medium | Medium | Good (Single-pass) | Go hosts wanting a hackable pure-Go runtime |
+| **V8** | C++ / Rust | **Built-in** | Hard | **Best** | Option 1 only, if embedding V8 is acceptable |
