@@ -4,6 +4,7 @@
 - **Repositories:**
   - [wasmi-labs/wasmi](https://github.com/wasmi-labs/wasmi) (2.x release post: [Wasmi 2.0 - Engineering of the Fastest Wasm Interpreters](https://wasmi-labs.github.io/blog/posts/wasmi-v2.0/))
   - [DLR-FT/wasm-interpreter](https://github.com/DLR-FT/wasm-interpreter)
+- **Related (`optrich-vm-03`):** [Integrating Wasmi 2.x and DLR-FT/wasm-interpreter with `optrich-vm-03`](https://github.com/phucvin/optrich-vm-03/blob/main/docs/other-wasm-engines.md)
 
 Both are Rust-based, `no_std`-capable WebAssembly interpreters, but they sit at opposite ends of the interpreter design spectrum: **Wasmi 2.x** translates Wasm into an aggressively optimized custom IR for maximum portable execution speed, while **DLR-FT/wasm-interpreter** executes Wasm 2.0 bytecode **in-place** with a minimal footprint for safety-critical embedded and avionics systems.
 
