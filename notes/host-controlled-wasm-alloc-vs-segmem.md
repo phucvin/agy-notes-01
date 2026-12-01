@@ -85,3 +85,21 @@ Instead of compiling a user-space allocator (`dlmalloc`, `talc`, `wee_alloc`) in
   * **No FFI tax on `alloc`/`free`** and dedicated LIFO `ptr.frame_alloc`/`ptr.frame_free`.
   * **Alias-preserving in-place `ptr.realloc`** and real per-segment OS memory reclamation.
 * **Benchmarking synergy:** HCA is an ideal apples-to-apples linear-memory baseline for `segmem-vm-01` (`docs/vs-linear-memory-wat.md`) to quantify `ptr.*` indirection cost vs. HCA's FFI allocation overhead.
+
+---
+
+## 4. Does `segmem-vm-01` Need a Shadow Stack?
+
+**No guest-managed shadow stack is needed**—there is no `(global $__stack_pointer (mut i32))`, no manual stack-pointer prologue/epilogue arithmetic, and no cross-module stack-pointer import/coordination.
+
+Instead, `segmem-vm-01` handles address-taken locals (`alloca`s) with **VM-native frame segments**:
+
+* **In guest bytecode (`llvm2wat`):** A function with `alloca`s executes a single `(local.set $__frame (ptr.frame_alloc (i32.const <frameSize>)))` at entry and `(ptr.frame_free $__frame)` before returning.
+* **Inside the VM (`MemoryStore::allocFrame`):** Backed by a **VM-internal LIFO bump arena** (`frameArena_` + `frameArenaTop_` + `frameStack_`) that hands out a normal bounds-checked `segment_id`, falls back seamlessly to general `alloc(size)` for oversized frames or deep recursion, and handles out-of-order frees safely.
+
+### Why This Beats a Linear-Memory Shadow Stack (e.g., in HCA)
+1. **Zero multi-module coordination:** No shared mutable `$__stack_pointer` global to import/link or stack regions that can collide across modules.
+2. **Per-frame bounds checking (no stack smashing):** Each call's `$__frame` is an independent bounded segment—overflowing a local stack buffer traps immediately instead of corrupting the caller's frame or adjacent memory.
+3. **Deterministic dangling-stack traps:** `ptr.frame_free` zeroes `blocks_[id].size`, so returning and dereferencing a pointer to a local stack variable traps (subject to ABA ID reuse) rather than silently reading another function's stack.
+4. **No fixed stack-size cliff:** Deep recursion or large `alloca`s automatically spill from `frameArena_` to general heap `alloc()` instead of overflowing a fixed linear stack region.
+
