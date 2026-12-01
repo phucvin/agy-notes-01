@@ -12,6 +12,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/code-splitting-vs-optrich-vm-03.md`](notes/code-splitting-vs-optrich-vm-03.md) — Comparison of Wasm code-splitting options (lazy JIT, stripped code store, `wasm-split`, `dylink.0` PIC) vs. `optrich-vm-03`'s segmented memory for runtime composition, lazy loading over the wire, and caching unchanged modules/functions.
 - [`notes/wasmi-vs-dlr-wasm-interpreter.md`](notes/wasmi-vs-dlr-wasm-interpreter.md) — Overview and comparison of Wasmi 2.x (accumulator IR, threaded dispatch) and `DLR-FT/wasm-interpreter` (minimal in-place Wasm 2.0 interpreter with side table for safety-critical/avionics).
 - [`notes/agy-swarm-research-prototype-prompts.md`](notes/agy-swarm-research-prototype-prompts.md) — 8 ready-to-use `/swarm` prompts for parallel research, competing prototypes, and quantitative verification (including a clean-slate prompt for `optrich-vm-03` and a custom-Wasmi Rust/Wasm code-splitting prompt).
+- [`notes/host-controlled-wasm-alloc-vs-segmem.md`](notes/host-controlled-wasm-alloc-vs-segmem.md) — Deep dive into host-controlled linear-memory allocation (HCA) for Wasm and comparison against `segmem-vm-01`'s segmented memory model.
 
 ## Skills
 
