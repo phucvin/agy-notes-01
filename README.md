@@ -13,6 +13,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/wasmi-vs-dlr-wasm-interpreter.md`](notes/wasmi-vs-dlr-wasm-interpreter.md) — Overview and comparison of Wasmi 2.x (accumulator IR, threaded dispatch) and `DLR-FT/wasm-interpreter` (minimal in-place Wasm 2.0 interpreter with side table for safety-critical/avionics).
 - [`notes/agy-swarm-research-prototype-prompts.md`](notes/agy-swarm-research-prototype-prompts.md) — 8 ready-to-use `/swarm` prompts for parallel research, competing prototypes, and quantitative verification (including a clean-slate prompt for `optrich-vm-03` and a custom-Wasmi Rust/Wasm code-splitting prompt).
 - [`notes/host-controlled-wasm-alloc-vs-segmem.md`](notes/host-controlled-wasm-alloc-vs-segmem.md) — Deep dive into host-controlled linear-memory allocation (HCA) for Wasm and comparison against `segmem-vm-01`'s segmented memory model.
+- [`notes/dartnative.md`](notes/dartnative.md) — How `DartNative/dartnative` works (Zero engine, main-thread AOT Dart + synchronous FFI, Yoga, real native views) and options for Server-Driven UI (declarative JSON/Protobuf, pure-Dart interpreters like `dart_eval`, and CodePush).
 
 ## Skills
 
