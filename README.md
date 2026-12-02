@@ -24,3 +24,5 @@ Notes and artifacts from conversations with Antigravity
   - Install globally: `cp -r skills/disk-cleanup ~/.gemini/config/skills/`
 - [`skills/puter-cli-login`](skills/puter-cli-login/SKILL.md) — Install, patch, and log in to Puter CLI (`puter-sh`) on headless/remote machines by printing the browser auth URL and replaying the loopback callback locally.
   - Install globally: `cp -r skills/puter-cli-login ~/.gemini/config/skills/`
+- [`skills/agy-remote-control-keepalive`](skills/agy-remote-control-keepalive/SKILL.md) — Set up periodic keep-alive scheduling for `agy remote-control start` (systemd user timer, cron, container loop, or `/schedule`) with sleep/wake behavior guidance.
+  - Install globally: `cp -r skills/agy-remote-control-keepalive ~/.gemini/config/skills/`
