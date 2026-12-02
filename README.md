@@ -14,6 +14,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/agy-swarm-research-prototype-prompts.md`](notes/agy-swarm-research-prototype-prompts.md) — 8 ready-to-use `/swarm` prompts for parallel research, competing prototypes, and quantitative verification (including a clean-slate prompt for `optrich-vm-03` and a custom-Wasmi Rust/Wasm code-splitting prompt).
 - [`notes/host-controlled-wasm-alloc-vs-segmem.md`](notes/host-controlled-wasm-alloc-vs-segmem.md) — Deep dive into host-controlled linear-memory allocation (HCA) for Wasm and comparison against `segmem-vm-01`'s segmented memory model.
 - [`notes/dartnative.md`](notes/dartnative.md) — How `DartNative/dartnative` works (Zero engine, main-thread AOT Dart + synchronous FFI, Yoga, real native views) and options for Server-Driven UI (declarative JSON/Protobuf, pure-Dart interpreters like `dart_eval`, and CodePush).
+- [`notes/native-shell-nsh.md`](notes/native-shell-nsh.md) — Native Shell (`nsh.dev`, `longbridge/nsh` v0.8.0) Linux arm64 setup, two-thread Rust/QuickJS architecture, platform backends (Linux/GPUI/TUI/Web/iOS/Android), Apple Liquid Glass styling, and WebAssembly bundle sizes.
 
 ## Skills
 
