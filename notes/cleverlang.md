@@ -112,3 +112,20 @@ fun add_item(inv: &mut Inventory, name: Bytes) {
 }
 ```
 At the call site, hold `var inv = Inventory(...)` and call `add_item(inv, b"sword")` (or attach it as an `impl` method taking `&mut this`). Because `Buf` and `Map` are CoW value types, uniquely owned fields mutate in place and unchanged `.share()` fields are `O(1)` refcount bumps.
+
+---
+
+## 5. Patterns Hard or Impossible with Second-Class Borrows
+
+Because borrows (`&T`, `&mut T`) cannot be stored in `data` records/collections or returned from functions, several classic patterns cannot be expressed directly and must be reshaped:
+
+| Pattern / Structure | Why It's Hard or Impossible | Typical Workaround |
+| --- | --- | --- |
+| **Returning references (`get_mut`, borrowed accessors)** | Functions cannot return `&T` or `&mut T`. | Return values / `.share()` CoW handles, pass updater callbacks, or mutate by index directly. |
+| **Zero-copy iterators, cursors & borrowed ASTs** | `Iter<'a, T>`, `Split<'a>`, and zero-copy `JsonStr<'a>` store `&T` inside a struct and yield `&T`. | Store `(offset, len)` spans, refcounted CoW `Bytes` slices, index loops, or internal iteration (`for_each`). |
+| **Intrusive & pointer-based linked structures** | Doubly-linked lists, Linux `list_head`, intrusive RB/AVL trees, parent/sibling pointers, and cyclic graphs require stored mutable pointers. | Owning arena (`Buf<Node>`) + integer/generational IDs (`NodeId`), or `unsafe` raw pointers. |
+| **Disjoint mutable splitting & fork-join parallelism** | `split_at_mut` returns two non-overlapping `&mut` sub-slices for parallel divide-and-conquer (quicksort, mergesort, FFT). | Single-threaded: pass `(buf: &mut Buf<T>, lo, hi)` index ranges. Multi-threaded: runtime primitives or `unsafe`. |
+| **Async/await, generators & coroutines borrowing state** | Suspendable state machines would have to store `&T`/`&mut T` across yield points. | Own data, pass CoW `.share()` handles, or use arena IDs across yields. |
+| **OOP DI, observers & event listeners** | Cannot store `&Config`/`&mut Db` in a `Service` or closures capturing `&mut State` in a listener vector. | Context-passing down the call stack, message queues, command buffers, or handle tables. |
+| **Hidden interior mutability (`RefCell` / `mutable` caches)** | Mutating a memoization cache behind `&this` conflicts with value semantics and non-aliasing borrows. | Pass `&mut Cache` explicitly. |
+| **CoW uniqueness pitfall (accidental `rc > 1`)** | Not impossible, but holding a second ref to a `Buf`/`Map` at mutation time silently turns $O(1)$ in-place updates into $O(N)$ copies. | Ensure `rc == 1` at every hot mutation point. |
