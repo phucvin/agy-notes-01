@@ -129,3 +129,8 @@ Because borrows (`&T`, `&mut T`) cannot be stored in `data` records/collections 
 | **OOP DI, observers & event listeners** | Cannot store `&Config`/`&mut Db` in a `Service` or closures capturing `&mut State` in a listener vector. | Context-passing down the call stack, message queues, command buffers, or handle tables. |
 | **Hidden interior mutability (`RefCell` / `mutable` caches)** | Mutating a memoization cache behind `&this` conflicts with value semantics and non-aliasing borrows. | Pass `&mut Cache` explicitly. |
 | **CoW uniqueness pitfall (accidental `rc > 1`)** | Not impossible, but holding a second ref to a `Buf`/`Map` at mutation time silently turns $O(1)$ in-place updates into $O(N)$ copies. | Ensure `rc == 1` at every hot mutation point. |
+
+### Note on Closures / Lambdas
+- **Current status (Beta v0.1 docs):** Public docs on `cleverlang.org` / `cleverlang/cleverlang` show `fun` declarations and `trait`/`impl` dispatch rather than general heap-allocated closures/lambdas.
+- **Architectural constraint:** Even where closures are supported or added, **escaping borrow-capturing closures** (storing or returning a closure that captures `&T`/`&mut T`) are incompatible with second-class borrows (a closure capturing a borrow is just a struct storing `&T`, which would reintroduce lifetimes), and closures cannot silently capture ambient `Io`/`Fs`/`Net` capabilities.
+- **Compatible alternatives:** Non-escaping stack-only callbacks, owned/CoW-capturing closures, or **defunctionalization** (a `data` record holding explicit state + a `trait` `impl`, which also integrates cleanly with `law`/`proof`).
