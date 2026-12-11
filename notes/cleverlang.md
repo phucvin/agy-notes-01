@@ -1,0 +1,73 @@
+# CleverLang Notes
+
+- **Date:** 2026-12-11
+- **Site / Repo:** [cleverlang.org](https://cleverlang.org) · `cleverlang/cleverlang` (Beta v0.1, Dec 2026)
+- **Referenced Article:** [Paradigm shift in software engineering – optimizing without learning a language](https://blog.trylle.com/paradigm-shift-cleverlang)
+
+---
+
+## 1. Overview & Core Pillars
+
+CleverLang is a systems programming language designed around built-in formal verification, lifetime-free memory safety, constant-time cryptography, and Kotlin-like ergonomics.
+
+| Pillar | What it does |
+| --- | --- |
+| **Formal Verification (`law` / `proof`)** | Write mathematical `law`s next to functions and verify them across *all* inputs via `proof by bv` (bit-vector/SAT solvers checked by a small Lean-hosted proof kernel). Failed proofs return concrete counterexamples; `clever gate` / `clever prove` emit build verification receipts. |
+| **Memory Safety Without Lifetimes** | Uses **second-class borrows** (`&T`, `&mut T`)—borrows can be passed to functions but never stored or returned—preventing use-after-free and data races without a GC or Rust-style `'a` lifetime annotations. |
+| **Constant-Time Crypto (`Secret<T>`)** | Compile-time enforcement against timing side channels: `Secret<T>` values cannot be used in branches (`if`/`while`/`&&`/`||`), array indexing, or variable-time instructions. |
+| **Capability Budgets (`clever.toml`)** | No ambient authority and no arbitrary build scripts. Capabilities like `unsafe`, `extern`, `Fs`, and `Net` must be explicitly budgeted and are recursively enforced across dependencies. |
+| **Deterministic, Checked Semantics** | Explicit mutability (`val`/`var`), deterministic evaluation, and checked arithmetic by default (eliminating C-style UB). |
+| **Multi-Target Compilation** | Single source compiles to native ARM64/x86-64 (direct native backend, no LLVM required), C11, WebAssembly (including self-hosted `cleverc.wasm`), JavaScript, freestanding/MMIO, and GPU kernels (Metal/CUDA). |
+
+*(Distinct from the older, unrelated 2013 scripting language `clever-lang/clever`.)*
+
+---
+
+## 2. Writing a Wasm Engine in CleverLang vs. Rust/C
+
+### What CleverLang adds over Rust/C (natively)
+- **First-class verification of sandbox & spec invariants:** Prove linear-memory bounds checks (`base + offset + width <= mem_len` without overflow), LEB128 decoding, numeric/trapping semantics (`INT_MIN / -1`, shifts, saturating float-to-int), and bytecode validator invariants directly in the language workflow.
+- **Compile-time constant-time guarantees (`Secret<T>`):** Useful for confidential-computing runtimes, cryptographic hostcalls, or branchless/Spectre-hardened bounds masking.
+- **Less lifetime ceremony:** Avoids Rust’s lifetime ergonomics around `Store`/`Instance`/`Memory` and host-call re-entrancy (still uses index/handle arenas for persistent VM state, with less boilerplate).
+- **Capability-contained `unsafe`/`extern`:** Low-level OS/JIT escape hatches (`mmap`/`mprotect` W^X pages, 4 GiB guard pages + `SIGSEGV`/SEH signal handlers, JIT trampolines) *can* be used via `unsafe` and `extern` C/asm shims—and quarantined into one explicitly budgeted module while the compiler recursively guarantees the rest of the engine (decoder, validator, IR, emitter) cannot touch `unsafe` or `extern`.
+
+### Where Rust/C still hold an edge
+- **Proof boundary:** Formal proofs stop at `unsafe`/`extern` boundaries (you can verify the instruction encoder/emitter, but not the runtime jump into JIT-emitted machine code or signal-handler unwinding).
+- **Low-level runtime idioms:** Custom JIT calling conventions, `setjmp`/`longjmp` trap recovery, and `[[clang::musttail]]` threaded interpreter dispatch are still cleaner in a small C/asm shim (or via CleverLang's C11 backend).
+- **Backend & TCB maturity:** CleverLang’s native backend is Beta v0.1, whereas LLVM/GCC/rustc have decades of optimization passes (register allocation, SIMD, LTO, PGO) and adversarial fuzzing. (Targeting CleverLang’s **C11 backend** lets an interpreter ride on Clang/GCC’s optimizer.)
+
+### Takeaway on the AI-Agent Rewrite Thesis (`blog.trylle.com/paradigm-shift-cleverlang`)
+- **What changes:** AI agents shrink the traditional "ecosystem moat" (recreating a Wasm parser, validator, or spec runner is cheap). When agents generate code rapidly, **mechanical verification** becomes the real bottleneck—making CleverLang’s `law`/`proof` + counterexample loop a strong fit for agentic development.
+- **What doesn't disappear:** The rewrite argument cuts both ways (agents also write/verify Rust & C with far more training data and tooling today), proof scalability still limits whole-program JIT verification, and toolchain/TCB maturity still matters.
+- **Sweet spot:** A **high-assurance / formally verified Wasm validator, interpreter, or baseline JIT** with ~200 lines of `mmap`/signal/trampoline glue isolated in a budgeted `extern` shim.
+
+---
+
+## 3. High-Impact Project Ideas
+
+### Systems & Security
+- **Cryptographic protocol / hardware signer** (Noise, WireGuard, SSH, KMS core): showcases `Secret<T>`, `law` on field arithmetic/framing, and zero-network capability budgets.
+- **Binary / network protocol parser** (DNS, QUIC/HTTP3 framing, TLS record layer, packet filter): proves round-trip and bounds safety against CVE-prone inputs.
+- **Crash-safe storage engine / codec** (LSM-tree, WAL/B+Tree, Git packfile engine, CBOR/Parquet/ZIP): proves layout/checksum invariants and compiles to both native and browser Wasm.
+- **ReDoS-proof regex engine or policy/filter VM** (eBPF-style verifier, Cedar/Rego-like policy engine): small enough for strong formal guarantees, critical enough that one bug breaks security.
+- **Bare-metal bootloader / embedded controller** (verified firmware signature checker, CAN-bus decoder, PID controller): freestanding/MMIO + `Secret<T>` + checked arithmetic.
+- **Cross-target media/compute codec** (PNG/WebP/audio DSP/ML kernel): single source for native + Wasm + Metal/CUDA with proven index/stride bounds.
+
+### Everyday Software
+- **Local password manager / `.env` secrets vault:** `Secret<T>` prevents leaks; `clever.toml` guarantees zero network authority.
+- **Fast CLI data tools** (`jq`-lite, CSV cleaner, JSON/TOML/YAML formatter, `diff`): sub-ms native startup + zero-upload browser Wasm version from one codebase.
+- **Billing / invoice / ledger / split-the-bill engine:** prove conservation of money (debits == credits, exact penny splits) and share identical verified logic across backend (native) and frontend (Wasm/JS).
+- **Safe archive / file / EXIF utility:** prove no "Zip Slip" path traversal or malformed-header crashes.
+- **Date, time, & cron schedule library:** `law` proofs catch leap-year/off-by-one bugs with exact counterexample dates.
+- **HTML/Markdown sanitizer or URL/path validator:** prove escaping/normalization invariants across all byte sequences.
+- **Permissions / feature-flag / pricing-rule evaluator:** prove policy invariants (e.g., deny overrides allow) and compile to both server and client.
+
+### Games
+- **Where CleverLang helps:**
+  - **Deterministic simulation, replays & rollback netcode (GGPO):** deterministic evaluation, checked arithmetic, and proven fixed-point/serialization invariants prevent multiplayer desyncs across x86, ARM, and Wasm.
+  - **Anti-exploit economy & combat math:** prove item conservation, non-underflowing HP/currency, and bounded damage formulas.
+  - **No GC stutter with less friction than Rust:** GC-free performance without lifetime-annotation sprawl (using handle/ECS patterns).
+  - **Single codebase for native + browser Wasm + Metal/CUDA compute** (particles, voxels, procedural generation, cellular automata).
+  - **Safe modding/assets:** capability budgets and bounds-checked parsers for untrusted maps/replays/saves.
+- **Where it doesn't help:** No Unity/Godot/Bevy editor, rendering, audio, or hot-reload ecosystem; proofs don't tune game feel.
+- **Sweet spot:** Write the **pure game core / simulation** in CleverLang and pair it with a thin rendering/audio shell (Canvas/WebGL/WebGPU via Wasm, or raylib/SDL via `extern`).
