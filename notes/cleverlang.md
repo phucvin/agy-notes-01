@@ -71,3 +71,44 @@ CleverLang is a systems programming language designed around built-in formal ver
   - **Safe modding/assets:** capability budgets and bounds-checked parsers for untrusted maps/replays/saves.
 - **Where it doesn't help:** No Unity/Godot/Bevy editor, rendering, audio, or hot-reload ecosystem; proofs don't tune game feel.
 - **Sweet spot:** Write the **pure game core / simulation** in CleverLang and pair it with a thin rendering/audio shell (Canvas/WebGL/WebGPU via Wasm, or raylib/SDL via `extern`).
+
+---
+
+## 4. Data Types, Second-Class Borrows & Mutable Collections
+
+### Data Modeling (No OOP Classes / Inheritance)
+CleverLang has no `class`/`object` hierarchies or inheritance; instead it uses Kotlin-flavored value types and traits:
+- **`data` (value records):** Equivalent of `struct`, with immutable `val` fields and `.copy(...)` updates:
+  ```kotlin
+  data Vec2(val x: I32, val y: I32)
+  ```
+- **`enum` (tagged unions / ADTs):** Discrete variants with associated payloads and exhaustive `when` matching.
+- **`trait` / `impl`:** Behavior composition with `&this` / `&mut this` receivers, `@derive(Eq, Ord)`, and optional `law`s on traits that every `impl` must satisfy.
+
+### Second-Class Borrows with Collections & Structs
+Borrows (`&T`, `&mut T`) can **never** be stored inside a `data` record or collection (`Buf<T>`, `Map<K, V>`) or returned—they only pass *down* the call stack. That eliminates `'a` lifetime annotations and turns `&mut` calls into pure state transformations for the verifier.
+
+Three patterns cover storing items in collection fields:
+1. **Owned values / moves (default):** Collections store owned values; mutations on a uniquely owned buffer (`rc == 1`) happen **in place** with zero copying.
+2. **Explicit sharing via `.share()` (Copy-on-Write):** Heap-backed value types (`Buf<T>`, `Bytes`, `String`, deterministic B+tree `Map<K, V>`, `Set<K>`) support `O(1)` refcount sharing via `.share()`. Mutating when `rc == 1` edits in place; mutating when `rc > 1` copies on write to preserve value semantics.
+3. **Shared mutable identity via indices / handles (Arena / ECS):** Since `.share()` is CoW (not shared mutable aliasing), graphs, game entities, or VM stores own a central `Buf<Node>` arena and store integer IDs / typed handles elsewhere.
+
+### Example: `data` Type with Multiple Collections & `&mut` Updates
+```kotlin
+data Inventory(
+    val items: Buf<Bytes>,
+    val index: Map<Bytes, U64>
+)
+
+fun add_item(inv: &mut Inventory, name: Bytes) {
+    var items = inv.items.share()
+    var index = inv.index.share()
+
+    val pos = items.len
+    items.push(name.share())
+    index.insert(name, pos)
+
+    inv = Inventory(items, index)
+}
+```
+At the call site, hold `var inv = Inventory(...)` and call `add_item(inv, b"sword")` (or attach it as an `impl` method taking `&mut this`). Because `Buf` and `Map` are CoW value types, uniquely owned fields mutate in place and unchanged `.share()` fields are `O(1)` refcount bumps.
