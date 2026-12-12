@@ -17,6 +17,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/native-shell-nsh.md`](notes/native-shell-nsh.md) — Native Shell (`nsh.dev`, `longbridge/nsh` v0.8.0) Linux arm64 setup, two-thread Rust/QuickJS architecture, platform backends (Linux/GPUI/TUI/Web/iOS/Android), Apple Liquid Glass styling, and WebAssembly bundle sizes.
 - [`notes/cleverlang.md`](notes/cleverlang.md) — CleverLang (Beta v0.1) core pillars (`law`/`proof`, second-class borrows, `Secret<T>`, capability budgets), Wasm engine trade-offs vs. Rust/C, AI-rewrite thesis, and project ideas (systems, everyday tools, games).
 - [`notes/ibex.md`](notes/ibex.md) — Expo's Ibex (`ibex.expo.dev` / `expo/ibex`) JIT-less TypeScript VM: four-tier compilation ladder, `.ibc` v2 bytecode & disassembly, `--aot` vs. `.ibx.ts` generated C11, Ibex TS type system/strictness, and JS ↔ `.ibx.ts` SEAM v3 interop.
+- [`notes/scriptc.md`](notes/scriptc.md) — Vercel Labs' `scriptc` (`scriptc.dev` / `vercel-labs/scriptc` v0.5.2) AOT TypeScript/JS-to-native & Wasm compiler: `tsc` → Typed IR → partitioned LLVM 22 pipeline, static vs. checked-dynamic (`ScrDyn`) native tiers + `libnode` islands, RC/arena/`LifetimeRegion` memory model, `@scriptc/types` contracts, and head-to-head comparison with Ibex.
 
 ## Skills
 
