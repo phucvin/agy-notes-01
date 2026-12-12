@@ -114,6 +114,20 @@ IBX_FN uint32_t ibx_impl_nf_0_sum(int32_t l_0, double *ibx_out, const char **ibx
 - **JS → `.ibx.ts` (SEAM v3):** Direct ESM `import { fn } from "./kernel.ibx.ts"`. Under `ibex run` / default `ibex build`, runs as verified JS in `.ibc`; under `ibex build --aot`, app-owned leaves compile to `-O3` C11 with zero-copy `TypedArray` pointer extraction, runtime aliasing checks (throwing `RangeError` on overlapping writable buffers), fuel/deadline propagation, and trap-to-`RangeError` bridging.
 - **`.ibx.ts` → JS (vice versa):** **Disallowed by design** (`no-vm-boundary`). Kernels can only call other `.ibx.ts` functions (including static function-pointer params) and `@ibex/prelude` / `@ibex/std/*`. Dynamic host interaction uses inversion of control (returning result structs or yielding via `function*` state machines).
 
+## Ibex vs. `scriptc` (Vercel Labs)
+
+Based on `llp/0021-surpassing-scriptc.research.md` (comparing `ibex3-aot` against `vercel-labs/scriptc` v0.5.1 on Apple Silicon):
+
+- **Core architectural contrast:**
+  - **`scriptc`:** Static-first (`tsc` → Typed IR → C/LLVM) using **reference-counted C structs** with no JS VM by default (~85–375 KB tiny static binaries). For dynamic JS or untyped npm packages, it falls back under `--dynamic` to an embedded `quickjs-ng` (~3 MB total).
+  - **Ibex:** VM-first with a **4-tier ladder** (`.ibc` interpreter → `--aot` C11 inside the same generational GC VM → `.ibx.ts` zero-VM/zero-GC certified C11 kernels → Rust via `ibex-seam`), plus capability security, deterministic fuel/OSR, ~20–25 µs realm resets, OTA `.ibc` updates, and formal verification.
+- **Where Ibex dominates:**
+  - **Dynamic JS & real npm packages:** `scriptc --dynamic` drops into `quickjs-ng`, whereas Ibex beats `quickjs-ng` by ~3.8× in interpreter mode and wins **15/17** canonical JS benchmarks in `ibex3-aot` (`j1-1shape` 7.7×, `j1-4shape` 6.6×, `j4-schema` 3.6×, `j7-u8-16m` **311×**, `m-call*` 7.4×–24.4×, `m-alloc-*` 2.5×–3.7×).
+  - **Zero-copy Rust integration & sandboxing:** `ibex-seam` (no JSON), capability lockdown, resumable fuel, and OTA bytecode on iOS.
+- **Where `scriptc` wins (against untyped `ibex3-aot`):**
+  - **Tiny static binaries:** ~85–375 KB for pure static TS vs. ~1.35–2.3 MiB for `ibex3-aot` (though `.ibx.ts` standalone binaries are `< 100 KiB`).
+  - **Strictly typed TS compute without rewriting to `.ibx.ts`:** Because `scriptc` compiles normal TS types directly to unboxed C/LLVM structs/ints, `scriptc` beat untyped `ibex3-aot` on `ts-fib38` (50 ms vs. 195 ms), `ts-tak` (1.4 ms vs. 4.4 ms), `ts-mutual-calls`, and `ts-vec3-structs` (1 ms vs. 11 ms)—which motivated `LLP 0021.004` (`int64_t` loop/recursion specialization, transitive inlining, scalar replacement) and `.ibx.ts` kernels.
+
 ## Local Exploration Notes
 
 - Cloned `expo/ibex` to `/home/user/ibex`.
