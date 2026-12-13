@@ -1,6 +1,6 @@
 # AGY Swarm Prompts for Research & Prototyping
 
-*Date: 2026-11-29*
+*Date: 2026-11-29 (updated 2026-12-13)*
 
 Example `/swarm` prompts designed for parallel research, competing prototypes, and quantitative verification in Antigravity (`agy`).
 
@@ -15,7 +15,7 @@ Give the swarm coordinator four concrete elements:
 
 ---
 
-## 8 Example Prompts
+## 13 Example Prompts
 
 ### 1. Zero-Copy Multi-Module Wasm-Like VM for C/Rust (Clean-Slate `optrich-vm-03` Equivalent)
 
@@ -210,6 +210,144 @@ Deliverables:
 - `docs/wasmi-code-splitting-design.md` documenting Wasmi's lazy internals, clustering trade-offs, and eviction design.
 - Runnable stripper CLI, customized Wasmi fork/crates, and multi-feature Rust guest benchmark suite.
 - Quantitative comparison table and recommendation on when to use stripped demand-paged code stores vs. `wasm-split` vs. stock `CompilationMode::Lazy`.
+```
+
+---
+
+### 9. JIT-Less TypeScript Execution: Register Bytecode + C11 AOT vs. Typed Native + Checked-Dynamic Runtime
+
+```text
+/swarm Research and prototype a JIT-less execution engine for a practical TypeScript subset (numbers, strings, arrays, records/objects, closures, plus dynamic `unknown`/JSON data) that delivers fast cold start, tiny binaries, and App Store / iOS compliance (no W^X JIT).
+
+Constraints:
+- Strictly zero JIT at runtime (no runtime machine-code generation).
+- Must handle both statically typed hot loops and untyped/dynamic JSON objects cleanly, with exact JavaScript/IEEE-754 numeric semantics where observable.
+- Must expose a zero-JSON-serialization host ↔ TS interop boundary (e.g., columnar/row buffer view) for passing 10,000+ structured records from Rust.
+
+How to organize the swarm:
+1. Research track (parallel):
+   - Compare register-based NaN-boxed bytecode VMs with C11 AOT lowering and fuel-chunked loop versioning (Ibex style) vs. type-directed AOT compilers that emit unboxed native structs alongside a refcounted checked-dynamic fallback tier (scriptc `ScrDyn` style).
+   - Analyze memory management trade-offs for JIT-less TS: moving generational GC with safepoint register spilling vs. reference counting + arena/lifetime regions, and zero-copy Rust ↔ TS FFI seam layouts.
+2. Prototype track (build 2 competing minimal prototypes in separate workspaces):
+   - Prototype A (Register Bytecode + C11 AOT): Compile a TS subset into compact register bytecode with numeric loop guards and an interpreter, plus a bytecode-to-C11 AOT backend (compiled with Clang `-O3`) and a zero-copy Rust row-buffer seam.
+   - Prototype B (Typed IR → Native + Checked-Dynamic Tier): Lower the same TS subset via a typed IR into unboxed C11/LLVM structs for statically typed code and a tagged `DynVal` native runtime (with schema-checked casts) for `unknown`/JSON values, with zero embedded VM.
+3. Verification & Benchmark track:
+   - Run differential parity tests against Node.js across numeric loops, closures, object mutations, dynamic JSON parsing, and type-mismatch errors.
+   - Benchmark cold-start latency, stripped binary size, peak RSS, numeric loop throughput, dynamic property access speed, and 10k-record Rust ↔ TS transfer latency.
+
+Deliverables:
+- `docs/jitless-ts-architecture.md` comparing bytecode+C11 AOT vs. typed native+checked-dynamic trade-offs.
+- Both runnable prototypes, differential test suite, and benchmark report.
+```
+
+---
+
+### 10. Lifetime-Free Systems Language Frontend: Second-Class Borrows, Capability Budgets & Built-In SMT Proofs
+
+```text
+/swarm Research and prototype a minimal compiled systems language (compiling to C11 or Wasm) that provides memory safety without garbage collection and without Rust-style `'a` lifetime annotations, paired with compile-time capability budgets and built-in SMT verification of `law`/`requires`/`ensures` contracts.
+
+Constraints:
+- No tracing GC and no user-written lifetime parameters (`'a`). Safety must come from second-class borrows (borrows can be passed down the call stack, never stored in structs or returned) combined with owned values, arenas, or handle indices.
+- Verification failures must return concrete counterexamples (inputs that violate a `law`) rather than opaque errors, and capability budgets (`unsafe`, `Fs`, `Net`, `noalloc`) must be enforced transitively across module imports.
+
+How to organize the swarm:
+1. Research track (parallel):
+   - Study second-class borrow checking (aliasing XOR mutability without lifetime inference, `Cell`/single-task interior mutability, linear values) and where idioms like stateful callbacks or graphs require arenas/handles/explicit state pairs.
+   - Survey lightweight formal verification pipelines: lowering integer/bit-vector/bounds `law`s to SMT-LIB2 (Z3/Bitwuzla), handling overflow/checked arithmetic, and isolating `unsafe`/`extern` shims behind capability manifests.
+2. Prototype track (build 2 competing or complementary spikes in separate workspaces):
+   - Prototype A (Borrow + Capability Checker + C11/Wasm Emitter): Implement a small typed language with `val`/`var`, second-class `&T`/`&mut T` borrows, arena allocation, transitive capability/effect checking (`noalloc`, `unsafe`), and C11 codegen.
+   - Prototype B (Built-In `law`/`proof` SMT Verifier): Lower function bodies and `law` specifications from the same AST into SMT-LIB2 bit-vector queries, invoke Z3 (or an embedded solver), emit verification receipts on success, and format minimal counterexamples on failure.
+3. Verification & Benchmark track:
+   - Author 5 realistic systems kernels (LEB128 decoder, Wasm linear-memory bounds checker, fixed-point ledger transfer with conservation-of-money `law`, constant-time byte compare, and a ring buffer) plus negative tests for aliasing violations, escaped borrows, undeclared capabilities, and subtly buggy `law`s.
+   - Measure type/borrow-check latency, SMT proof time per function, counterexample clarity, and generated C11 runtime overhead vs. hand-written C.
+
+Deliverables:
+- `docs/lifetime-free-verification-design.md` documenting ergonomic limits of second-class borrows and SMT proof boundaries.
+- Runnable compiler/verifier CLI, kernel suite, and negative test results.
+```
+
+---
+
+### 11. Zero-LLVM Fast Codegen Backend: Single-Pass Baseline vs. Lightweight SSA with Content-Addressed Unit Cache
+
+```text
+/swarm Research and prototype a zero-LLVM native codegen backend (targeting Linux x86-64 or ARM64, plus optional Wasm) paired with a BLAKE3 content-addressed compilation unit store—aiming for >5x faster cold compile times than LLVM `-O3` while staying within 1.5x–2x of LLVM runtime performance.
+
+Constraints:
+- Zero LLVM dependencies in the compiler binary.
+- Must emit valid, runnable native object files / executables (ELF) or JIT-executable code buffers from a shared typed SSA/MIR input format.
+- Content-addressed store must safely reuse compiled units across clean rebuilds and separate build directories when inputs and flags match.
+
+How to organize the swarm:
+1. Research track (parallel):
+   - Compare fast non-LLVM codegen architectures: single-pass stack/template emission (Copy-and-Patch / TPDE / baseline JIT style) vs. lightweight SSA with linear-scan register allocation and minimal peephole/constant-folding passes (Cranelift / Forge style).
+   - Design a hermetic BLAKE3 unit-cache key schema (IR hash, target triple, ABI/opt flags, inline dependency digests) and compare reflink/hardlink vs. copy materialization.
+2. Prototype track (build 2 competing codegen backends in separate workspaces):
+   - Prototype A (Single-Pass / Copy-and-Patch Backend): Emit native machine code in a single linear pass over the MIR with fast greedy register assignment and a tiny ELF object writer.
+   - Prototype B (Lightweight SSA + Linear-Scan Backend): Run basic constant folding, dead-code elimination, and linear-scan register allocation before emitting native machine code, backed by a shared BLAKE3 unit store.
+3. Verification & Benchmark track:
+   - Build a 6-program MIR benchmark suite (Sieve of Eratosthenes, recursive `fib`, matrix multiply, SHA-256 / CRC32, JSON tokenizer, quicksort) and verify bit-for-bit output parity against Clang/LLVM `-O3`.
+   - Measure compile throughput (IR functions/sec & ms), cache-hit rebuild time after clean, emitted code size, and runtime speed ratio vs. LLVM `-O0` and `-O3`.
+
+Deliverables:
+- `docs/zero-llvm-codegen-tradeoffs.md` analyzing compile-time vs. runtime Pareto frontier.
+- Both runnable backends, shared MIR test suite, BLAKE3 unit store, and benchmark comparison table.
+```
+
+---
+
+### 12. Stock-Wasm Multi-Module Zero-Copy Composition: Host-Controlled Linear Allocation (HCA) + `dylink.0` PIC
+
+```text
+/swarm Research and prototype zero-copy multi-module composition in stock WebAssembly (standard `wasm32` engines like Wasmtime or Wasmi—no custom Wasm opcodes) using Host-Controlled Allocation (HCA) and `dylink.0` position-independent code (PIC) side modules over a single shared linear memory.
+
+Constraints:
+- Guest C and Rust modules must compile with stock `clang`/`rustc` + `wasm-ld` and execute on an unmodified stock Wasm runtime.
+- Independently compiled modules must share pointers and mutate buffers in place with zero copies, without colliding on `.data`/`.rodata` static addresses, shadow stacks (`__stack_pointer`), or indirect function tables (`__indirect_function_table`).
+
+How to organize the swarm:
+1. Research track (parallel):
+   - Analyze `dylink.0` PIC relocation mechanics (`__memory_base`, `__table_base`, `__wasm_apply_data_relocs`, shared `__stack_pointer`), out-of-band host allocator metadata (detecting double-free/invalid-free, per-module quotas), and OS-level memory reclamation (`madvise(MADV_DONTNEED)` on freed 64 KiB ranges).
+   - Quantify the Wasm → Host FFI allocation tax and design mitigation strategies (e.g., tiny guest-side size-class/bump cache that batches host slab requests vs. direct host `alloc`/`free` imports).
+2. Prototype track (build 2 competing prototypes in separate workspaces):
+   - Prototype A (Direct Host-Controlled Allocator + PIC Loader): Build a Rust Wasmtime/Wasmi loader that parses `dylink.0` sections, relocates `.data` and function tables for multiple C + Rust PIC modules into one shared linear memory, and wires `env.alloc`/`free`/`realloc` directly to an out-of-band host allocator with per-module tracking and `madvise` reclamation.
+   - Prototype B (Batched Slab HCA + Guest Bump Cache): Keep host-owned slab allocation and quotas, but add a minimal guest-side slab/bump cache to amortize Wasm → Host FFI crossings, plus a baseline comparison against standard per-module `dlmalloc` + copy-based serialization.
+3. Verification & Benchmark track:
+   - Build a 3-module C + Rust pipeline (producer allocates nested structs/slices, transformer mutates and reallocs in place, consumer hashes/aggregates) plus negative tests (double-free, invalid-free, per-module quota exhaustion, cross-module function pointer callbacks).
+   - Benchmark small-object allocation throughput (1M alloc/free ops), cross-module zero-copy vs. copy-bridge latency, peak RSS before/after freeing a 64 MB buffer, and `.wasm` binary size.
+
+Deliverables:
+- `docs/hca-pic-composition.md` detailing relocation invariants, safety gaps vs. segmented memory, and reclamation behavior.
+- Runnable PIC loader, C/Rust guest modules, negative safety tests, and benchmark report.
+```
+
+---
+
+### 13. Zero-VDOM Cross-Platform Native UI Core: Fine-Grained Signals vs. Batched Tree Diffing over Taffy + Sync Mutation Seam
+
+```text
+/swarm Research and prototype the core runtime architecture of a cross-platform native UI framework (rendering to real native/TUI/DOM host views rather than a custom canvas) that eliminates virtual DOM diffing and async serialization bridges, while supporting safe, signed OTA / Server-Driven UI (SDUI) updates.
+
+Constraints:
+- Layout must be computed by a shared Flexbox/Grid engine (e.g., Taffy/Yoga) with incremental dirty-node propagation.
+- All UI mutations from app logic to the host view tree must cross a single synchronous, flat binary mutation buffer per frame (zero JSON bridge, zero thread hops).
+- Must support dynamic/OTA UI bundles with capability sandboxing and automatic rollback on malformed or crashing updates.
+
+How to organize the swarm:
+1. Research track (parallel):
+   - Compare Solid-style compiled fine-grained reactive signal graphs (Native Shell / NSH style: components run once, signals emit targeted property patches directly) vs. Flutter/DartNative-style single-tree widget reconciliation (diffing lightweight widget trees into batched frame mutations).
+   - Compare OTA / SDUI delivery formats: declarative binary UI trees (Protobuf/FlatBuffers) + expression evaluator vs. sandboxed bytecode (QuickJS/Wasm/tiny register VM) with capability manifests and atomic rollback.
+2. Prototype track (build 2 competing UI core prototypes in separate workspaces):
+   - Prototype A (Fine-Grained Signal Graph + Taffy + Flat Mutation Buffer): Build a reactive signal runtime + Taffy layout integration that writes compact binary view-mutation opcodes (`Create`, `SetProp`, `InsertChild`, `Remove`, `SetLayout`) per frame into a host-readable buffer, driving two thin backends (e.g., terminal/TUI and headless DOM/snapshot verifier).
+   - Prototype B (Single-Tree Widget Reconciler + Taffy + Declarative SDUI Patcher): Build a declarative widget reconciler emitting the exact same binary mutation buffer, plus a signed binary SDUI bundle loader with schema validation and rollback.
+3. Verification & Benchmark track:
+   - Implement 3 stress scenarios on both prototypes: (1) 10,000-row virtualized list scroll + single-row update, (2) 1,000-node deep form with rapid keystroke state changes, and (3) OTA bundle hot-swap including a deliberately broken/unauthorized bundle that must roll back cleanly.
+   - Measure per-frame mutation count, layout + reconcile p99 latency (µs), mutation buffer bytes per frame, memory footprint, and OTA swap/rollback latency.
+
+Deliverables:
+- `docs/native-ui-core-tradeoffs.md` comparing reactive signals vs. tree diffing and SDUI vs. bytecode OTA.
+- Both runnable prototypes, shared binary mutation protocol spec, dual-backend test harness, and frame-time benchmarks.
 ```
 
 ---
