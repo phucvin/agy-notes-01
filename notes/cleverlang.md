@@ -176,6 +176,26 @@ fun push_many_fast(items: &mut Buf<U64>, n: U64) {
 }
 ```
 
+**Keeping `st: &mut State` (the `mem::take` / swap-empty trick):**
+```kotlin
+fun push_many_fast(st: &mut State, n: U64) {
+    var items = st.items.share()       // rc briefly becomes 2
+    val tag = st.tag
+    st = State(Buf<U64>(), tag)        // drops st's ref -> rc drops BACK to 1!
+
+    for (i in 0u64 until n) {
+        items.push(i)                  // rc == 1 -> in-place O(1)
+    }
+
+    st = State(items, tag)             // move items back into st (zero copy)
+}
+```
+*(Alternatively, pass `st: State -> State` by value and move `st.items` out directly.)*
+
+**Hoisting the `rc == 1` check out of loops:**
+- Because `&mut Buf` cannot be aliased (second-class borrows) and nothing in the loop calls `.share()`, once `buf` is unique before (or after the first iteration of) the loop, `rc` is **guaranteed to stay 1** for every remaining iteration.
+- That makes hoisting/peeling the `rc == 1` check to **once outside the loop** (or eliding it entirely via static uniqueness) 100% sound for the compiler—and even if a v0.1 native backend doesn't hoist it yet, the fallback is a single predictable ~1-cycle branch (or Clang/GCC `-O3` via the C11 backend).
+
 **Trap 2: Keeping a `.share()` snapshot alive across mutations ($O(N^2)$ total)**
 ```kotlin
 // BAD: every iteration's snapshot keeps rc == 2 when buf.push(i) runs
