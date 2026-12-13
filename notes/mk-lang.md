@@ -124,6 +124,23 @@ In PL design, `from x` (along with `into` and `ends`) is a **parameter-based lif
 
 **Trade-off vs. Rust (`<'a>`):** Parameter-named flows (`from x`, `into self`) keep signatures much simpler and easier to infer, at the cost of less expressiveness for complex multi-lifetime struct graphs.
 
+## Mk vs. CleverLang: Memory Management & Ownership
+
+Both Mk and [CleverLang](cleverlang.md) eliminate GC and Rust-style `'a` lifetime annotations, but they make opposite bets on how borrows and allocation work:
+
+| Dimension | Mk (`mk 0.12.0`) | CleverLang (Beta v0.1) |
+|---|---|---|
+| **How `'a` lifetimes are avoided** | **First-class borrows** with parameter flow clauses (`from x`, `into self`, `ends self`), inferred inside modules and explicit on exports. | **Second-class borrows** (`&T`, `&mut T` can only pass *down* the call stack—never stored in structs/collections or returned). |
+| **Allocation model** | **Zero hidden allocation:** pass `&Arena` or `&Alloc` explicitly (`List` in arena, `HeapList` on heap). | **Implicit heap allocation** inside CoW value collections (`Buf<T>`, `Map<K, V>`, `Bytes`, `String`). |
+| **Deallocation / resource safety** | **Arenas** (bulk `Free`/`Reset`, borrow-checked via `ends self` / `E0503`) + **true linear types** (must be consumed once on every path via `defer`/`onerr`; `E0401`/`E0402`). No RAII destructors. | **Automatic refcounting / CoW drops** on value collections; uniquely owned buffers (`rc == 1`) mutate in place. |
+| **Sharing data** | Shared borrows (`&T`), `FrozenArena`, or `std.sync.Shared[T]` (explicit RC). | `.share()` ($O(1)$ refcount bump + **Copy-on-Write** on mutation if `rc > 1`). |
+| **Shared mutable state** | Explicit interior mutability: `&Cell[T]` (single-task), `&atomic.AtomicInt`, `&Mutex[T]`. | Avoided behind `&this`; use owning arenas + integer handles/IDs or pass `&mut` down the stack. |
+| **Zero-copy views, cursors & `dyn` borrows** | **Supported natively:** `view` / `mut view` structs, returning borrowed slices (`from a`), `SplitAt`, and `gen dyn.Of(I)` fat pointers borrowing stack locals. | **Disallowed directly:** must use `(offset, len)` spans, CoW `.share()` slices, index ranges, or handle tables. |
+| **Hidden performance cliff** | None from copying (allocations and copies are explicit), though arena lifetime planning is manual. | Accidental `rc > 1` silently turns $O(1)$ in-place mutations into $O(N)$ CoW copies. |
+| **Verification trade-off** | Prioritizes low-level systems expressiveness + **deterministic simulation** (`std.sim`) & **effect checks** (`noalloc`, `nosuspend`). | Second-class borrows + value semantics keep `&mut` pure enough for **formal `law`/`proof`** (SMT/Lean) and `Secret<T>` constant-time checks. |
+
+**Mental model:** Mk is closer to **Zig + Rust** (explicit allocators/arenas, linear types, zero-copy borrowed views, flow clauses), while CleverLang is closer to **Hylo/Swift + Dafny/Lean** (CoW value semantics, second-class borrows, formal verification).
+
 ## Notable Compiler Details Observed
 
 - **Borrow-checker precision without lifetimes:** Pushing `CounterDyn.Of(mut c1)` (borrowing stack-local `c1`) into a `List[CounterDyn].New(sys.arena)` was immediately rejected with `E0505 outlives-owner` because `sys.arena` outlives `Main`. Using a stack array `[2]CounterDyn` resolved it cleanly.
