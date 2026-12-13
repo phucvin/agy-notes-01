@@ -134,3 +134,21 @@ Because borrows (`&T`, `&mut T`) cannot be stored in `data` records/collections 
 - **Current status (Beta v0.1 docs):** Public docs on `cleverlang.org` / `cleverlang/cleverlang` show `fun` declarations and `trait`/`impl` dispatch rather than general heap-allocated closures/lambdas.
 - **Architectural constraint:** Even where closures are supported or added, **escaping borrow-capturing closures** (storing or returning a closure that captures `&T`/`&mut T`) are incompatible with second-class borrows (a closure capturing a borrow is just a struct storing `&T`, which would reintroduce lifetimes), and closures cannot silently capture ambient `Io`/`Fs`/`Net` capabilities.
 - **Compatible alternatives:** Non-escaping stack-only callbacks, owned/CoW-capturing closures, or **defunctionalization** (a `data` record holding explicit state + a `trait` `impl`, which also integrates cleanly with `law`/`proof`).
+
+---
+
+## 6. Cost of CoW & RC Elision
+
+### What CoW Actually Costs
+- **Header overhead:** One refcount word per heap allocation (`Buf`, `Bytes`, `String`, `Map`, `Set`, boxed recursive enums).
+- **Fast path (`rc == 1`):** A single predictable branch on mutation (~1 cycle in L1 cache—or 0 cycles when statically elided).
+- **Slow path (`rc > 1`):** The real hazard—mutating a shared flat buffer (`Buf`/`Bytes`) triggers an $O(N)$ allocation + copy (or path-copying for tree-backed `Map`/`Set`). Accidental `rc > 1` inside a hot loop turns $O(1)$ updates into $O(N)$.
+- **Thread-sharing overhead (if atomic RC):** Atomic inc/dec costs ~10–30 cycles and causes cross-core cache-line bouncing when contended; non-atomic/elided RC avoids this.
+
+### Avoiding & Eliding RC Bumps
+CleverLang avoids most RC traffic by construction (unlike Swift/Python ARC):
+1. **Moves do zero RC work:** Heap types are affine by default—moving ownership just transfers the pointer without incrementing/decrementing `rc`.
+2. **Second-class borrows do zero RC work:** Passing `&T` or `&mut T` down the call stack never bumps or decrements `rc`.
+3. **Sharing is opt-in (`.share()`):** You only pay an RC bump when you explicitly call `.share()`.
+4. **Static uniqueness → RC elision:** CleverLang’s docs explicitly note *"RC elision follows from uniqueness."* Because ownership and `.share()` are tracked statically, the compiler can prove a value is uniquely owned (`rc == 1`) and elide both RC traffic and runtime uniqueness checks—matching Rust `Vec` / C array codegen on the unshared path.
+5. **Where RC cannot be elided:** Once a value is actually `.share()`d (or received from a caller that may have shared it), you must pay the runtime `rc == 1` check on mutation and the inc/dec on share/drop.
