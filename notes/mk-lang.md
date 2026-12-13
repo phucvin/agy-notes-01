@@ -140,6 +140,10 @@ List[T].Push(mut self, x: T into self): OutOfMemory!void
   - **Accept `&Arena` by default** for scoped/request/parse/temp work where results die with the caller's arena.
   - **Accept `&Alloc`** when returning long-lived/independently freed data (`HeapList`/`Box`/`Chan`), high-churn state that must reclaim memory, data sent across tasks (`Arena` is not `Send`), or when callers need custom `std.mem` allocators (`Limit`, `Counting`, `FixedHeap`).
   - **Accept both (`out: &Alloc, scratch: &Arena` or `out: &Arena, scratch: &Arena`)** when building a long-lived output using lots of temporary intermediate allocations.
+- **Memory-usage trade-off vs. C/Rust (`malloc`/`Drop`):**
+  - *Higher peak RAM when:* loops/pipelines dump temporaries into a long-lived arena without a scratch frame; `List`/`Map` resizes abandon old buffers in the arena (~2× geometric growth until reset); many small arenas hold chunk slack (4 KiB–1 MiB); or high-churn caches never reset.
+  - *Same or lower RAM when:* workloads are request/batch-scoped or allocate many small nodes (AST/JSON/parse trees), where bump allocation avoids per-object `malloc` headers/size-class fragmentation.
+  - *Mk mitigations:* LIFO scratch frames (`Arena.NewIn(scratch.Alloc())`), `arena.Reset()` per turn, `arena.Trim()` when idle, separating `out` vs. `scratch` arenas, and using `Heap*` / `mem.Pool[T]` for high-churn state.
 
 ### PL Theory & Language Parallels for `from x`
 
