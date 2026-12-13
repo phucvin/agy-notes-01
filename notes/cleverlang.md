@@ -152,3 +152,53 @@ CleverLang avoids most RC traffic by construction (unlike Swift/Python ARC):
 3. **Sharing is opt-in (`.share()`):** You only pay an RC bump when you explicitly call `.share()`.
 4. **Static uniqueness → RC elision:** CleverLang’s docs explicitly note *"RC elision follows from uniqueness."* Because ownership and `.share()` are tracked statically, the compiler can prove a value is uniquely owned (`rc == 1`) and elide both RC traffic and runtime uniqueness checks—matching Rust `Vec` / C array codegen on the unshared path.
 5. **Where RC cannot be elided:** Once a value is actually `.share()`d (or received from a caller that may have shared it), you must pay the runtime `rc == 1` check on mutation and the inc/dec on share/drop.
+
+### Code Examples: The Accidental `rc > 1` CoW Trap ($O(1) \to O(N)$)
+
+**Trap 1: `.share()`ing a struct field before mutating it in a loop ($O(N^2)$ total)**
+```kotlin
+data State(val items: Buf<U64>, val tag: U64)
+
+// BAD: O(N) copy on EVERY iteration -> O(N^2) total
+fun push_many_slow(st: &mut State, n: U64) {
+    for (i in 0u64 until n) {
+        var items = st.items.share()   // rc becomes 2 (st.items + items)
+        items.push(i)                  // rc > 1 -> CoW copies the entire Buf!
+        st = State(items, st.tag)      // old st drops too late (rc -> 1 after copy)
+    }
+}
+
+// GOOD: keep rc == 1 across the loop -> O(1) amortized per push, O(N) total
+fun push_many_fast(items: &mut Buf<U64>, n: U64) {
+    for (i in 0u64 until n) {
+        items.push(i)                  // rc == 1 -> mutates in place
+    }
+}
+```
+
+**Trap 2: Keeping a `.share()` snapshot alive across mutations ($O(N^2)$ total)**
+```kotlin
+// BAD: every iteration's snapshot keeps rc == 2 when buf.push(i) runs
+fun build_with_history(n: U64): Buf<Buf<U64>> {
+    var buf = Buf<U64>()
+    var history = Buf<Buf<U64>>()
+    for (i in 0u64 until n) {
+        buf.push(i)                    // rc == 2 (buf + history[i-1]) -> full copy!
+        history.push(buf.share())      // bumps rc to 2 for the next iteration
+    }
+    history
+}
+```
+
+**Contrast — Second-class borrows do NOT trigger the trap:**
+```kotlin
+// SAFE: &Buf never bumps rc, so rc stays 1 and push stays in-place O(1)
+fun push_and_inspect(buf: &mut Buf<U64>, n: U64): U64 {
+    var acc = 0u64
+    for (i in 0u64 until n) {
+        buf.push(i)                    // rc == 1 -> in-place
+        acc = acc + sum(&buf)          // second-class borrow: zero RC bump
+    }
+    acc
+}
+```
