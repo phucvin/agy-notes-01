@@ -222,3 +222,11 @@ fun push_and_inspect(buf: &mut Buf<U64>, n: U64): U64 {
     acc
 }
 ```
+
+---
+
+## 7. Compiler Architecture (Lean 4 vs. Self-Hosted `cleverc`)
+
+CleverLang maintains **two** compilers checked against a single reference semantics:
+- **Lean 4-hosted compiler & proof kernel:** The reference compiler is written in **Lean 4**, and the proof kernel checking `law`/`proof` claims is proven sound inside Lean 4. CleverLang can also emit Lean 4 as a compilation target so all backends (C11, Wasm, JS, native ARM64/x86-64, GPU, bare-metal) are cross-checked bit-for-bit against the reference semantics.
+- **Self-hosted `cleverc` (written in CleverLang):** A standalone compiler written in CleverLang itself that bootstraps cleanly (stages 2 and 3 match byte-for-byte) and emits native ARM64/x86-64 (no LLVM), C11, and Wasm—including compiling itself to `cleverc.wasm` (~1.8 MB uncompressed / ~552 KB gzipped) for the browser playground.
