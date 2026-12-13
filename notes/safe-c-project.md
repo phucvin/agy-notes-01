@@ -51,3 +51,101 @@ All three avoid garbage collection and Rust-style `<'a>` lifetime generics, but 
 ### Key Takeaways
 - **Safe C vs. Mk-Lang:** Both support stack-scoped borrowed structs (`_View` vs. `view`/`mut view`) and explicit ownership transfers (`_Take` vs. linear values + `ends self`). Mk's parameter flow clauses (`from x`, `into self`) enable returning borrowed views and storing references in containers (`List[&T]`, `[N]CounterDyn`) cleanly without `'a` generics, whereas Safe C's primary advantage is zero-rewrite, ABI-preserving adoption in existing C/C++ codebases.
 - **Safe C / Mk-Lang vs. CleverLang:** Safe C and Mk keep explicit zero-copy borrowing and manual/arena allocation control central. CleverLang sacrifices stored/returned borrows and explicit allocators so `&mut` remains simple enough for built-in SMT/Lean formal proofs (`law`/`proof`) and CoW value semantics.
+
+---
+
+## Local Verification (`safe-c-v0.5.10`, Linux `aarch64`): Containers of References & Closures
+
+Tested locally using `safecc -fsyntax-only` and `safec++ -fsyntax-only` from `safe-c-v0.5.10` (`safe-c-linux-arm64.tar.gz`).
+
+### Summary Matrix
+
+| Pattern | Safe C (`safecc`) | Safe C++ (`safec++`) |
+| --- | --- | --- |
+| Ordinary struct / array of raw borrows | **Rejected** (`int *p;` in struct, `int *arr[2]`, `calloc` of `int *`, and `struct _View views[2]` all rejected) | **Rejected** (`std::vector<int*>` banned; taking `&x` banned) |
+| Stack-scoped view struct | **Accepted** (`struct _View` as local/param; UAF after `free()` rejected) | **Accepted** (`[[gsl::Pointer]]`, `std::span`, `std::string_view`) |
+| Vector of standard views (`std::vector<std::string_view>`) | N/A | **Accepted & borrow-checked** (rejects shorter-lived `inner` via `-Wlifetime-safety-use-after-scope` and rejects mutating `s += ...` before reading `views[0]`) |
+| Index-based arena / table | **Accepted** (`int pool[3]` + `size_t refs[2]`) | **Accepted** (`std::vector<int> pool` + `std::vector<size_t> refs`, safe across `push_back`) |
+| Synchronous closure-like / local lambda | **Accepted** (`struct _View closure_view { step_fn fn; struct counter *ctx; }`) | **Accepted** (local mutating `[&]` lambda called directly; read-only `[&]` lambda passed to STL algorithms) |
+| Stored / escaping stateful callable | **Accepted** (`struct owned_cb { step_fn fn; struct counter *_Owned _Nullable ctx; }`, freed via `free(_Take(cb.ctx))`; plain `free(cb.ctx)` rejected) | **Rejected** for `[&]` in `std::function` or returning `[&]` lambda; **Accepted** for `std::vector<std::function<...>>` capturing by value (including `std::shared_ptr<T>` for shared mutable state) |
+
+### Verified Code Examples & Workarounds
+
+#### 1. Safe C: Containers of References
+
+```c
+// REJECTED: ordinary struct with borrow, array of borrows, or array of _View
+struct holder { int *p; };                 // error: 'p' stores a borrow...
+int *arr[2] = { &a, &b };                  // error: this array holds pointers that are not owners
+struct int_view views[2] = { {&a}, {&b} }; // error: a '_View' is not kept in an array or behind a pointer
+```
+
+**Workarounds (accepted):**
+```c
+// (a) Single stack-scoped _View (local or parameter)
+struct _View pair_view { const int *a; const int *b; };
+static int sum_view(struct pair_view v) { return *v.a + *v.b; }
+
+// (b) Owning array + index table
+int pool[3] = { 10, 20, 30 };
+size_t refs[2] = { 0, 2 };
+int total = pool[refs[0]] + pool[refs[1]];
+```
+
+#### 2. Safe C: Closure-Like Callbacks
+
+```c
+struct counter { int n; };
+typedef int (*step_fn)(struct counter *ctx, int delta);
+static int add_step(struct counter *ctx, int delta) { ctx->n += delta; return ctx->n; }
+
+// (a) Synchronous stack-only closure via _View (ACCEPTED)
+struct _View closure_view { step_fn fn; struct counter *ctx; };
+
+// (b) Stored / escaping closure via _Owned ctx (ACCEPTED)
+struct owned_cb { step_fn fn; struct counter *_Owned _Nullable ctx; };
+// ...
+struct owned_cb cb = { add_step, c };
+int r = cb.ctx ? cb.fn(cb.ctx, 3) : 0;
+free(_Take(cb.ctx)); // plain free(cb.ctx) is REJECTED
+```
+
+#### 3. Safe C++: Containers of References
+
+```cpp
+// REJECTED: std::vector<int*> (and mutating s after pushing into std::vector<std::string_view>)
+std::vector<int*> refs; // error: variable whose type holds a borrow inside a class is not allowed
+
+// ACCEPTED (1): std::vector<std::string_view> when owners outlive views and aren't mutated
+std::string s = "hello";
+std::vector<std::string_view> views;
+views.push_back(s);
+int len = static_cast<int>(views[0].size());
+
+// ACCEPTED (2): Index-based arena (survives reallocation)
+std::vector<int> pool = { 10, 20, 30 };
+std::vector<std::size_t> idx = { 0, 2 };
+pool.push_back(40);
+int sum = pool[idx[0]] + pool[idx[1]];
+```
+
+#### 4. Safe C++: Closures & `std::function`
+
+```cpp
+// REJECTED: reference-capturing lambda in std::function, or returning [&] lambda
+std::function<int(int)> bad = [&](int d) { total += d; return total; };
+// error: a std::function holding a reference, view, iterator or a lambda that borrows is not allowed
+
+// ACCEPTED (1): Local mutating [&] lambda called directly in scope
+int total = 0;
+auto bump = [&](int d) { total += d; return total; };
+int r = bump(3) + bump(4);
+
+// ACCEPTED (2): Stored heterogeneous callables with shared mutable state via std::shared_ptr
+auto shared_total = std::make_shared<int>(0);
+std::vector<std::function<int(int)>> cbs;
+cbs.push_back([shared_total](int x) { *shared_total += 1; return x + 3; });
+cbs.push_back([shared_total](int x) { *shared_total += 1; return x * 2; });
+int out = cbs[0](10) + cbs[1](10) + *shared_total; // 35
+```
+*(Passing a mutable-ref lambda like `[step](int& tot, int x)` to `cbs.push_back(...)` was also rejected by `safec++` with `a callable of two or more writable reference parameters handed to a library function is not allowed`.)*
