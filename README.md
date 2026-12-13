@@ -18,6 +18,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/cleverlang.md`](notes/cleverlang.md) — CleverLang (Beta v0.1) core pillars (`law`/`proof`, second-class borrows, `Secret<T>`, capability budgets), Wasm engine trade-offs vs. Rust/C, AI-rewrite thesis, and project ideas (systems, everyday tools, games).
 - [`notes/ibex.md`](notes/ibex.md) — Expo's Ibex (`ibex.expo.dev` / `expo/ibex`) JIT-less TypeScript VM: four-tier compilation ladder, `.ibc` v2 bytecode & disassembly, `--aot` vs. `.ibx.ts` generated C11, Ibex TS type system/strictness, and JS ↔ `.ibx.ts` SEAM v3 interop.
 - [`notes/scriptc.md`](notes/scriptc.md) — Vercel Labs' `scriptc` (`scriptc.dev` / `vercel-labs/scriptc` v0.5.2) AOT TypeScript/JS-to-native & Wasm compiler: `tsc` → Typed IR → partitioned LLVM 22 pipeline, static vs. checked-dynamic (`ScrDyn`) native tiers + `libnode` islands, RC/arena/`LifetimeRegion` memory model, `@scriptc/types` contracts, and head-to-head comparison with Ibex.
+- [`notes/forge-prismsdk.md`](notes/forge-prismsdk.md) — Forge (`forge.prismsdk.dev` / `0xtlt/forge` v0.2.0) zero-LLVM Rust codegen backend & shared BLAKE3 build store: Linux arm64 setup, native compile/cache/runtime benchmarks vs. LLVM, and pure-Forge Wasm (`wasm32-unknown-unknown` & `wasm32-wasip1`) builds with `--no-llvm-fallback`.
 
 ## Skills
 
