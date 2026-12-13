@@ -122,6 +122,14 @@ List[T].Push(mut self, x: T into self): OutOfMemory!void
 - If `inner` is declared in a smaller inner scope (e.g., inside an `if` block), `inner` is still borrowed by `refs`/`arena` when its scope ends → rejected at compile time with `E0505 outlives-owner`.
 - Because `refs`'s backing memory lives in `arena`, `arena` itself must be declared *after* the referenced locals (`a`, `b`) so `a`/`b` outlive `arena` (using `sys.arena` for stack locals is likewise rejected with `E0505`).
 
+### `Arena` vs. `Alloc` (and How They Compose)
+
+- **`Alloc`** is the general allocator interface/handle (`&Alloc`) exposed by `Heap` (`sys.heap.Alloc()`), `Arena` (`arena.Alloc()`), and `std.mem` allocators (`Fixed`, `FixedHeap`, `Fallback`, `Limit`, `Counting`, `Failing`, `Null`). Linear containers (`HeapList`, `HeapMap`, `Box`, `Chan`) take `&Alloc` on allocating calls and `Free(a)`.
+- **`Arena`** is a linear, single-task (non-`Send`) bump allocator that frees everything at once via `Reset()`/`Free()`. Arena containers (`List`, `Map`, `Set`, `Text`) store `&Arena` at `New(a)` and require no individual `Free()` (the borrow checker enforces they cannot outlive `Reset()`/`Free()`).
+- **Two-way composition:**
+  - `arena.Alloc()` → exposes an `Arena` as `&Alloc` so linear containers (e.g., `Chan`, `HeapList`, `Box`) can live inside an arena.
+  - `Arena.NewIn(a: &Alloc)` → backs an `Arena`'s chunks with any `&Alloc` (e.g., `mem.Limit` for a memory budget, `mem.Counting` for tests, `mem.Fixed` for a stack buffer, or `scratch.Alloc()` for a LIFO scratch frame that rewinds on `Free()`).
+
 ### PL Theory & Language Parallels for `from x`
 
 In PL design, `from x` (along with `into` and `ends`) is a **parameter-based lifetime dependency** (related to **reachability types**, **capture tracking**, and **second-class references**):
