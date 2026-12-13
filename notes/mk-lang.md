@@ -141,6 +141,21 @@ Both Mk and [CleverLang](cleverlang.md) eliminate GC and Rust-style `'a` lifetim
 
 **Mental model:** Mk is closer to **Zig + Rust** (explicit allocators/arenas, linear types, zero-copy borrowed views, flow clauses), while CleverLang is closer to **Hylo/Swift + Dafny/Lean** (CoW value semantics, second-class borrows, formal verification).
 
+## Patterns Hard or Impossible in Mk
+
+Mk intentionally omits features that hide allocation, control flow, or lifetimes. As a result, several common patterns cannot be written directly and must be reshaped:
+
+| Pattern / Idiom | Why It's Hard or Impossible in Mk | Typical Mk Workaround |
+|---|---|---|
+| **First-class capturing closures, currying & lazy iterator chains** | `fn(...)` values are stateless C-ABI pointers (`E0609` on capture); no closures as values and no Rust-style lazy iterator adapters. | Inline `const fn` callbacks (non-escaping), `(fn, state)` structs, `interface` + `gen dyn.Of(I)`, or explicit `for` loops. |
+| **Multi-lifetime structs & variance** | Mk tracks **one set of loans per value** (no `<'a, 'b>` per-field lifetimes or variance), so references from unrelated owners in one struct merge their loans. | Keep borrows in separate locals/structs, or place co-living data in a shared arena. |
+| **Self-referential structs & intrusive cyclic graphs** | No `Pin`, no shared mutable aliasing, and arrays/slices borrow as one place unless split with `SplitAt`. | Owning arena + integer/generational indices, `&Cell[T]` for single-task links, or `unsafe`. |
+| **RAII drop guards & panic-unwind cleanup** | No implicit destructors (`Drop`) and no panic unwinding; linear values must be consumed explicitly on every path. | Explicit `defer` / `onerr`, arena bulk-free, and language-level `scope` blocks for tasks. |
+| **Detached background goroutines** | Strict structured concurrency: tasks only spawn inside a `scope` that joins them before exiting. | Run background workers in a long-lived top-level `scope` and cancel via `Scope` / `Io`. |
+| **Ambient globals / hidden allocation / DI containers** | No global allocator, no implicit `context`, and no ambient I/O—capabilities (`&Arena`, `&Alloc`, `Io`) must be passed explicitly. | Group capabilities into a single context struct passed down the call stack. |
+| **High-churn long-lived graphs in default containers** | Default `List`/`Map`/`Text` live in arenas that only release on `Reset()`/`Free()`, so unbounded churn leaks until reset. | Use linear `HeapList`/`HeapMap`/`Box` (with explicit `Free(a)`) or `std.mem` pools/generations. |
+| **OOP inheritance, duck-typed generics & proc macros** | No classes/inheritance, no Go-style implicit interfaces, no Zig `anytype`, no procedural macros, and no cyclic module imports. | Composition, `enum`s, explicit `impl` + `gen dyn.Of(I)`, and typed compile-time `gen` generators. |
+
 ## Notable Compiler Details Observed
 
 - **Borrow-checker precision without lifetimes:** Pushing `CounterDyn.Of(mut c1)` (borrowing stack-local `c1`) into a `List[CounterDyn].New(sys.arena)` was immediately rejected with `E0505 outlives-owner` because `sys.arena` outlives `Main`. Using a stack array `[2]CounterDyn` resolved it cleanly.
