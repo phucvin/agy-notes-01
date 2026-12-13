@@ -227,6 +227,10 @@ fun push_and_inspect(buf: &mut Buf<U64>, n: U64): U64 {
 
 ## 7. Compiler Architecture (Lean 4 vs. Self-Hosted `cleverc`)
 
-CleverLang maintains **two** compilers checked against a single reference semantics:
-- **Lean 4-hosted compiler & proof kernel:** The reference compiler is written in **Lean 4**, and the proof kernel checking `law`/`proof` claims is proven sound inside Lean 4. CleverLang can also emit Lean 4 as a compilation target so all backends (C11, Wasm, JS, native ARM64/x86-64, GPU, bare-metal) are cross-checked bit-for-bit against the reference semantics.
-- **Self-hosted `cleverc` (written in CleverLang):** A standalone compiler written in CleverLang itself that bootstraps cleanly (stages 2 and 3 match byte-for-byte) and emits native ARM64/x86-64 (no LLVM), C11, and Wasm—including compiling itself to `cleverc.wasm` (~1.8 MB uncompressed / ~552 KB gzipped) for the browser playground.
+CleverLang maintains **two** repositories/compilers checked against a single reference semantics:
+- **Lean 4-hosted compiler & proof kernel ([`cleverlang/cleverlang`](https://github.com/cleverlang/cleverlang)):**
+  - Core compiler in `Clever/` and `Main.lean`; proof kernel in `Clever/Kernel/` and `Clever/Proof/` (proven sound in Lean 4).
+  - Backends in `Clever/Backend/`: `C.lean`, `WasmDirect.lean`, `WasmIsel.lean`, `WasmSem.lean`, `WasmSound.lean`, `WasmProofs/`, `Js.lean`, `Metal.lean`, `Cuda.lean`, `WGSL.lean`, and `LeanModel.lean` (so every target is cross-checked bit-for-bit against the Lean reference semantics).
+- **Self-hosted `cleverc` ([`cleverlang/cleverc`](https://github.com/cleverlang/cleverc)):**
+  - Lives in its own repo under the `cleverlang` GitHub org (`src/`, `build0.sh`, `clever.toml`, `wasm/`, `tests/`, `receipts/`).
+  - Written in CleverLang itself; bootstraps so stages 2 and 3 match byte-for-byte, emits native ARM64/x86-64 (no LLVM), C11, and Wasm, and compiles itself to `cleverc.wasm` (~1.8 MB uncompressed / ~552 KB gzipped) for the browser playground.
