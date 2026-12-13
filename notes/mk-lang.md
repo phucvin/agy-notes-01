@@ -96,6 +96,34 @@ TakeTwo(c: mut CounterDyn): (first: int, second: int) {
 
 Both `StepCounter` and `DoubleCounter` can be wrapped with `CounterDyn.Of(mut c1)` / `CounterDyn.Of(mut c2)` into `[2]CounterDyn`, called uniformly via `c.Next()`, and share the same local `Cell[int]` (`counter[0]: 3, 6`, `counter[1]: 2, 4`, `shared local total=4`).
 
+## How `CounterDyn.Of(mut c1)` & `from x` Flow Clauses Work
+
+`gen dyn.Of(Counter)` generates a `mut view struct CounterDyn` (stack fat pointer: `obj: dyn.Ref` + vtable `table`) and:
+
+```mk
+CounterDyn.Of[T: Counter](x: mut T): CounterDyn from x
+```
+
+- **No move, no heap allocation:** `c1` stays on the stack; `CounterDyn.Of(mut c1)` borrows it exclusively and pairs its address/type-key with the vtable.
+- **`from x` (flow clause):** Tells the borrow checker that the returned `CounterDyn` holds an exclusive loan of `x` (`c1`).
+  - While `CounterDyn` (or a container holding it) is still used later, direct reads/writes/borrows of `c1` are rejected at compile time.
+  - Letting `CounterDyn` escape into storage outliving `c1` is rejected (`E0505 outlives-owner`).
+  - Once `CounterDyn` is past its last use, the loan ends and `c1` is usable again.
+
+### PL Theory & Language Parallels for `from x`
+
+In PL design, `from x` (along with `into` and `ends`) is a **parameter-based lifetime dependency** (related to **reachability types**, **capture tracking**, and **second-class references**):
+
+| Language / Paper | Mechanism | Similarity |
+|---|---|---|
+| **Swift** (SE-0446 / SE-0447, 2024–2025) | Lifetime dependencies (`dependsOn(x)` / `@_lifetime(borrow x)`) | Closest mainstream match: ties non-escapable return values (e.g., `Span`) directly to parameter names without `'a` generics. |
+| **Scala 3 / Academic PL** (Bao et al. OOPSLA 2021; Odersky et al. TOPLAS 2023) | Reachability Types & Capture Checking (`T^{x}`) | Tracks captured/reachable variables directly in types instead of abstract region variables. |
+| **D** (DIP1000) | `return ref` / `return scope` parameters | Marks parameters whose lifetime flows into the return value without lifetime generics. |
+| **C++** (Clang / Lifetime Profile) | `[[clang::lifetimebound]]` | Marks parameters borrowed by the return value (static-analysis check rather than full soundness). |
+| **Foundational** (Tofte & Talpin 1994; Cyclone 2002; Osvald et al. OOPSLA 2016) | Region-based memory & 2nd-class references | Lexical/parameter-scoped borrows avoiding full first-class lifetime polymorphism. |
+
+**Trade-off vs. Rust (`<'a>`):** Parameter-named flows (`from x`, `into self`) keep signatures much simpler and easier to infer, at the cost of less expressiveness for complex multi-lifetime struct graphs.
+
 ## Notable Compiler Details Observed
 
 - **Borrow-checker precision without lifetimes:** Pushing `CounterDyn.Of(mut c1)` (borrowing stack-local `c1`) into a `List[CounterDyn].New(sys.arena)` was immediately rejected with `E0505 outlives-owner` because `sys.arena` outlives `Main`. Using a stack array `[2]CounterDyn` resolved it cleanly.
