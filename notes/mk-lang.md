@@ -130,6 +130,17 @@ List[T].Push(mut self, x: T into self): OutOfMemory!void
   - `arena.Alloc()` → exposes an `Arena` as `&Alloc` so linear containers (e.g., `Chan`, `HeapList`, `Box`) can live inside an arena.
   - `Arena.NewIn(a: &Alloc)` → backs an `Arena`'s chunks with any `&Alloc` (e.g., `mem.Limit` for a memory budget, `mem.Counting` for tests, `mem.Fixed` for a stack buffer, or `scratch.Alloc()` for a LIFO scratch frame that rewinds on `Free()`).
 
+### Why Separate `List` vs. `HeapList` (and When to Accept `&Arena` vs. `&Alloc`)
+
+- **Why two types:** Mk has no RAII destructors (`Drop`) and separates **Unique** (droppable when arena ends) from **Linear** (compiler-checked `Free` on every path):
+  - `List[T]` is **Unique** and holds `&Arena`: ergonomic (`try xs.Push(x)`, no `Free()`), tied to the arena's lifetime (`List[T] from a`).
+  - `HeapList[T]` is **Linear** and unmanaged (Zig-style): takes `a: &Alloc` on each allocating call (`try xs.Push(a, x)`) and requires `xs.Free(a)` on every path (`defer`/`onerr`), so it can outlive any arena and move across tasks without leaking.
+  - Merging them into one type would either force `defer xs.Free(a)` on every arena-backed list or allow heap lists to leak silently.
+- **Function parameter rule of thumb:**
+  - **Accept `&Arena` by default** for scoped/request/parse/temp work where results die with the caller's arena.
+  - **Accept `&Alloc`** when returning long-lived/independently freed data (`HeapList`/`Box`/`Chan`), high-churn state that must reclaim memory, data sent across tasks (`Arena` is not `Send`), or when callers need custom `std.mem` allocators (`Limit`, `Counting`, `FixedHeap`).
+  - **Accept both (`out: &Alloc, scratch: &Arena` or `out: &Arena, scratch: &Arena`)** when building a long-lived output using lots of temporary intermediate allocations.
+
 ### PL Theory & Language Parallels for `from x`
 
 In PL design, `from x` (along with `into` and `ends`) is a **parameter-based lifetime dependency** (related to **reachability types**, **capture tracking**, and **second-class references**):
