@@ -110,6 +110,18 @@ CounterDyn.Of[T: Counter](x: mut T): CounterDyn from x
   - Letting `CounterDyn` escape into storage outliving `c1` is rejected (`E0505 outlives-owner`).
   - Once `CounterDyn` is past its last use, the loan ends and `c1` is usable again.
 
+### Containers of References & `into self`
+
+Mk supports containers of references (e.g., `List[&int]`, `[N]&int`, `[N]CounterDyn`) via the **`into`** flow clause on mutating container methods:
+
+```mk
+List[T].Push(mut self, x: T into self): OutOfMemory!void
+```
+
+- When `refs.Push(&inner)` runs, `x: T into self` merges `inner`'s loan into `refs` **and** into the backing arena (`arena`) that `refs` borrows.
+- If `inner` is declared in a smaller inner scope (e.g., inside an `if` block), `inner` is still borrowed by `refs`/`arena` when its scope ends → rejected at compile time with `E0505 outlives-owner`.
+- Because `refs`'s backing memory lives in `arena`, `arena` itself must be declared *after* the referenced locals (`a`, `b`) so `a`/`b` outlive `arena` (using `sys.arena` for stack locals is likewise rejected with `E0505`).
+
 ### PL Theory & Language Parallels for `from x`
 
 In PL design, `from x` (along with `into` and `ends`) is a **parameter-based lifetime dependency** (related to **reachability types**, **capture tracking**, and **second-class references**):
