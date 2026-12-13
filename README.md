@@ -19,6 +19,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/ibex.md`](notes/ibex.md) — Expo's Ibex (`ibex.expo.dev` / `expo/ibex`) JIT-less TypeScript VM: four-tier compilation ladder, `.ibc` v2 bytecode & disassembly, `--aot` vs. `.ibx.ts` generated C11, Ibex TS type system/strictness, and JS ↔ `.ibx.ts` SEAM v3 interop.
 - [`notes/scriptc.md`](notes/scriptc.md) — Vercel Labs' `scriptc` (`scriptc.dev` / `vercel-labs/scriptc` v0.5.2) AOT TypeScript/JS-to-native & Wasm compiler: `tsc` → Typed IR → partitioned LLVM 22 pipeline, static vs. checked-dynamic (`ScrDyn`) native tiers + `libnode` islands, RC/arena/`LifetimeRegion` memory model, `@scriptc/types` contracts, and head-to-head comparison with Ibex.
 - [`notes/forge-prismsdk.md`](notes/forge-prismsdk.md) — Forge (`forge.prismsdk.dev` / `0xtlt/forge` v0.2.0) zero-LLVM Rust codegen backend & shared BLAKE3 build store: Linux arm64 setup, native compile/cache/runtime benchmarks vs. LLVM, and pure-Forge Wasm (`wasm32-unknown-unknown` & `wasm32-wasip1`) builds with `--no-llvm-fallback`.
+- [`notes/mk-lang.md`](notes/mk-lang.md) — Mk-Lang (`zerodayokay/Mk-Lang`, `mk 0.12.0`) overview, Linux arm64 trial, deterministic schedule replay (`std.sim`), closure/callback patterns (`const fn`, `Cell[int]`, `AtomicInt`), and unified dynamic callables via `interface` + `gen dyn.Of`.
 
 ## Skills
 
