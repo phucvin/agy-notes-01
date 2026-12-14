@@ -21,6 +21,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/forge-prismsdk.md`](notes/forge-prismsdk.md) — Forge (`forge.prismsdk.dev` / `0xtlt/forge` v0.2.0) zero-LLVM Rust codegen backend & shared BLAKE3 build store: Linux arm64 setup, native compile/cache/runtime benchmarks vs. LLVM, and pure-Forge Wasm (`wasm32-unknown-unknown` & `wasm32-wasip1`) builds with `--no-llvm-fallback`.
 - [`notes/mk-lang.md`](notes/mk-lang.md) — Mk-Lang (`zerodayokay/Mk-Lang`, `mk 0.12.0`) overview, Linux arm64 trial, deterministic schedule replay (`std.sim`), closure/callback patterns (`const fn`, `Cell[int]`, `AtomicInt`), and unified dynamic callables via `interface` + `gen dyn.Of`.
 - [`notes/safe-c-project.md`](notes/safe-c-project.md) — Safe C Project (`safe-c-project/safe-c`) overview (`safecc`/`safec++`), `safec.h` ownership/borrowing annotations (`_Owned`, `_Take`, `_View`), and 3-way comparison with Mk-Lang and CleverLang.
+- [`notes/tinyscript.md`](notes/tinyscript.md) — TinyScript (`tinyscript.tinyactors.dev` v0.1.0) zero-JIT C11/AOT-Wasm evaluation, Linux arm64 size/performance benchmarks vs. Node/Bun, and a working shared-realm multi-module AOT Wasm lazy-loading prototype.
 
 ## Skills
 
