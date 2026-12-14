@@ -1,6 +1,6 @@
 # AGY Swarm Prompts for Research & Prototyping
 
-*Date: 2026-11-29 (updated 2026-12-13)*
+*Date: 2026-11-29 (updated 2026-12-14)*
 
 Example `/swarm` prompts designed for parallel research, competing prototypes, and quantitative verification in Antigravity (`agy`).
 
@@ -15,7 +15,7 @@ Give the swarm coordinator four concrete elements:
 
 ---
 
-## 13 Example Prompts
+## 14 Example Prompts
 
 ### 1. Zero-Copy Multi-Module Wasm-Like VM for C/Rust (Clean-Slate `optrich-vm-03` Equivalent)
 
@@ -348,6 +348,35 @@ How to organize the swarm:
 Deliverables:
 - `docs/native-ui-core-tradeoffs.md` comparing reactive signals vs. tree diffing and SDUI vs. bytecode OTA.
 - Both runnable prototypes, shared binary mutation protocol spec, dual-backend test harness, and frame-time benchmarks.
+```
+
+---
+
+### 14. Clean-Slate TS/JS-to-Wasm AOT Compiler with Shared-Heap On-Demand Module Loading (`test262`-Backed)
+
+```text
+/swarm Research and prototype a from-scratch TypeScript/JavaScript-to-WebAssembly AOT compiler and shared-heap runtime where independently compiled guest `.wasm` modules can load on demand and interoperate seamlessly in the same live JS heap/realm—starting with a focused core language subset verified against `tc39/test262` and architected to grow feature and standard-library coverage cleanly over time.
+
+Constraints:
+- Guest TS/JS code must compile AOT directly to WebAssembly instructions (not by embedding a JS interpreter inside Wasm), keeping guest `.wasm` modules tiny (kilobytes) by importing a single shared runtime instance.
+- Separately compiled modules must share one live heap/realm with zero serialization: objects, arrays, strings, closures, class instances (`instanceof`), and thrown exceptions must cross module boundaries natively, and modules must support lazy on-demand loading and safe unloading/reclamation.
+- Conformance is verified against the official `tc39/test262` suite for every supported feature tier (starting small in strict mode, with an explicit manifest and clean extension points for adding language features and built-in libraries incrementally).
+
+How to organize the swarm:
+1. Research track (parallel):
+   - Survey value representations and shared-heap ABIs for multi-module Wasm: 64-bit NaN-boxing over shared linear memory (with a shadow stack for GC roots and a shared `funcref` table for cross-module closures) vs. WasmGC managed structs/arrays; analyze per-module string/constant literal pooling (load-time relocation vs. runtime interning) and safe module unloading when heap references outlive an unloaded module.
+   - Design a staged `test262` feature & stdlib roadmap (e.g., Tier 0: strict-mode expressions, control flow, numbers/strings, objects/arrays, closures, `try/catch`; Tier 1: classes/prototypes, ES `import`/`export` linking, iterators; Tier 2: `Promise`/`async`–`await`, `Map`/`Set`, `JSON`, `RegExp`, `TypedArray`) plus a clean runtime/compiler ABI that avoids breaking compiled guest modules as tiers expand.
+2. Prototype track (build 2 competing minimal prototypes in separate workspaces):
+   - Prototype A (Shared Linear-Memory Runtime + NaN-Boxed AOT Wasm Emitter): Build a freestanding shared runtime `.wasm` (linear-memory GC, value/object/array/string/closure primitives, module registry, and dynamic loader hooks), a from-scratch TS/JS-to-Wasm compiler targeting Tier 0 + ES module `import`/`export`, and a host loader supporting lazy on-demand module loading and unloading.
+   - Prototype B (Alternative ABI Spike — WasmGC or Unboxed-Fast-Path + Relocatable Literals): Implement the same Tier 0 + multi-module workload using either WasmGC host-collected objects or load-time literal-pool relocation with unboxed `f64`/`i32` numeric fast paths, to compare guest `.wasm` size, GC complexity, and call-boundary cost.
+3. Verification & Benchmark track:
+   - Build an automated `tc39/test262` runner filtered to the implemented feature manifest (reporting exact pass/fail counts and gating regressions) alongside a multi-module shared-heap integration suite: separately compiled library + 2 app modules sharing live state, cross-module closures (`Array.prototype.map`), re-entrant calls, cross-module `try/catch` and `instanceof`, guest-initiated on-demand module loading, and 20 sequential load/unload cycles under GC stress.
+   - Benchmark guest `.wasm` size (raw & gzipped), shared runtime `.wasm` size, numeric compute (`fib`, sieve) vs. Node.js V8, and cross-module call / shared-object mutation overhead.
+
+Deliverables:
+- `docs/shared-heap-ts-wasm-design.md` covering value/heap ABI trade-offs, module linking/unloading lifecycle, and the incremental `test262` expansion roadmap.
+- Runnable from-scratch compiler, shared runtime `.wasm`, on-demand host loader, and multi-module test suite.
+- `test262` conformance report for the initial subset + size and performance benchmark comparison table.
 ```
 
 ---
