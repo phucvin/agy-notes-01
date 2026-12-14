@@ -2,6 +2,7 @@
 
 - **Date:** 2026-12-14
 - **Project:** [tinyscript.tinyactors.dev](https://tinyscript.tinyactors.dev/) · [`tinyactors-dev/tinyactors` (`tinyscript/`)](https://github.com/tinyactors-dev/tinyactors/tree/main/tinyscript) (v0.1.0, MIT)
+- **Prototype Repo:** [`phucvin/tinyscript-shared-heap-aot`](https://github.com/phucvin/tinyscript-shared-heap-aot) (`d2e7f40`)
 - **Test Environment:** Linux `aarch64`, `tinyscript v0.1.0`, `Node v26.14.0`, `Bun v1.4.5`, `Zig 0.14.0`
 
 ## Overview & Architecture
