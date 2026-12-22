@@ -109,3 +109,35 @@ Downloaded `zero-linux-x64` (13 MB) and `guest-exec-linux-x64` (1.6 MB) from `v0
 - **Wasm project workflow incomplete:** `new`, `create`, `write`, `edit`, `test`, `receipt`, and `rollback` do not yet support `wasm32` targets (`target-not-implemented`), though standalone `pack`, `validate-wasm`, `verify-wasm-leaf`, `trace`, `fmt`, `lint`, and `--experimental=prove` work.
 - **Implementation stack:** The `zero` toolchain itself is predominantly TypeScript (~8.7 MB of source, packaged into a 13 MB Linux binary) with C (`guest-exec.c`, ~161 KB) and Zig (~134 KB) native components.
 - **Comparison with other languages in `agy-notes-01`:** Unlike CleverLang, Mk-Lang, or Safe C (which keep a human-readable high-level language and compile down to native/Wasm), ZeroLang eliminates the compiler/assembler/linker trust boundary entirely and pushes verification directly onto raw machine code. The trade-off is steep authoring complexity for large programs—making ZeroLang primarily a bet on AI agents composing small, fixed-range, contract-verified and SMT-proved kernels plus a sealed routine catalog.
+
+---
+
+## Practical Workflow: Building a CLI App (Expression Calculator / Reducer)
+
+ZeroLang can produce standalone, dependency-free Linux CLI binaries (static PIE ELF64), as demonstrated by the 25+ coreutils in `examples/`. The intended division of labor is: **humans define `intent.md` and literal I/O cases in `tests/public.json`, while an AI agent authors and patches the verified hex ranges.**
+
+### Example Blueprint: Expression Calculator / Linear Reducer (`1+2*3` → `7`, `2+3b-1` → `1+3b`)
+
+1. **Install & check host:** Install `zero` (+ `guest-exec` on Linux `x86_64`), verify with `zero host-features --json`, and load the bundled agent skill (`zero skills list` / `zero skills get <name>`).
+2. **Specify behavior (`intent.md`) & literal tests (`tests/public.json`):**
+   - Rule all ambiguities up front: grammar (integers, `a`–`z` vars, `+`, `-`, `*`, implicit `3b`, whitespace), canonical term order (`1+3b` vs. `3b+1`), unit/zero formatting (`1b` → `b`, all-zero → `0`), overflow, and non-zero exit on invalid/nonlinear syntax.
+   - **Heap-free state:** Represent a linear expression as a fixed **`int64[27]` stack array** (slot `0` = constant, slots `1..26` = coefficients for `a`–`z`) so the static verifier can prove all memory bounds without dynamic allocation.
+   - Encode concrete literal cases (`stdin_hex`, `stdout`, `exit`) in `tests/public.json`.
+3. **Scaffold project & choose ABI profile:**
+   - **Numeric-only (`1+2*3` → `7`):** `zero new expr-cli --template elf64-pie --intent-file intent.md --tests-file tests/public.json` (the `elf64-pie` envelope reads stdin into `(rdi, rsi)` and prints `rax` as signed decimal).
+   - **Symbolic string output (`2+3b-1` → `1+3b`):** Use a multi-range profile (`zerolang-func-v2` or `zerolang-module-v1` instead of 128 B `zerolang-leaf-v1`) and declare `"allowed_syscalls": ["read", "write", "exit_group"]` in `project.json`.
+4. **Decompose into fixed-capacity ranges (+ catalog reuse):**
+   - `parse_expr` / `parse_term`: monotone scan over `(rdi, rsi)` with `*` tighter than `+`/`-`, accumulating into `int64[27]`.
+   - `format_expr`: renders non-zero slots into a fixed stack output buffer (reusing `catalog/core/` decimal helpers via `zero catalog place`).
+   - `main` / I/O wrapper: bounded `read` → reduce → `write` → `exit_group` (using `catalog/sys/` or statically proved constant `syscall` sites).
+5. **Iterative agent loop per range:**
+   - Check formatting & branch offsets: `zero fmt --file <r>.hex --check` and `zero lint --file <r>.hex`.
+   - Verify & debug in isolation: `zero verify-leaf --file <r>.hex --calls contracts.json`, `zero run-leaf`, `zero trace-leaf` (use `zero offset propose` before length-changing `zero edit` patches).
+   - Commit verified range to image: `zero write --project expr-cli --range <id> --leaf-file <r>.hex`.
+6. **Whole-binary verification, testing, fuzzing & rollback:**
+   - `zero verify --project expr-cli --json` (checks `W^X`, NX stack, alignment, syscall allowlist, and all ranges).
+   - `zero test --project expr-cli` (runs `tests/public.json` in `guest-exec` and verifies the HMAC receipt).
+   - `zero run-elf --elf expr-cli/app --project expr-cli --stdin "2+3b-1"` and `zero fuzz --elf expr-cli/app --source <r>.hex --iterations 2000 --seed 1`.
+   - Optionally SMT-prove core kernels with `zero --experimental=prove prove ...`; manage versions via `zero receipt`, `zero revisions`, and `zero rollback --to <digest>`.
+7. **Run standalone:** `printf '2+3b-1' | ./expr-cli/app` → `1+3b`.
+
