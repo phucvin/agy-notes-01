@@ -24,6 +24,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/tinyscript.md`](notes/tinyscript.md) — TinyScript (`tinyscript.tinyactors.dev` v0.1.0) zero-JIT C11/AOT-Wasm evaluation, Linux arm64 size/performance benchmarks vs. Node/Bun, and a working shared-realm multi-module AOT Wasm lazy-loading prototype.
 - [`notes/zerolang.md`](notes/zerolang.md) — ZeroLang (`zerolang.ai` / `vercel-labs/zerolang` v0.14.3) agent-written machine-code toolchain (x86-64, AArch64, Wasm32): May→Dec 2026 pivot, dual-decoder static verifier, `guest-exec` isolation, 94-bundle catalog, experimental SMT/Lean 4 prover, and live Linux `x86_64` trial.
 - [`notes/agent-rewrite-to-wasm-assembly.md`](notes/agent-rewrite-to-wasm-assembly.md) — Feasibility of AI agents rewriting high-level modules into Wasm/assembly, rewrite strategies (Rust/C/Zig-to-Wasm, direct synthesis, superoptimization), and industry behavioral verification options (differential fuzzing, shadow traffic, symbolic/SMT, Alive2, SAW).
+- [`notes/goose-lang.md`](notes/goose-lang.md) — The Goose programming language (`aardappel/goose`): heapless compiler-managed data stacks, inline layouts, two-mode enums, relative refs, benchmarks, and a deep dive into limitations (what is difficult vs. impossible).
 
 ## Skills
 
