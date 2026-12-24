@@ -141,3 +141,34 @@ ZeroLang can produce standalone, dependency-free Linux CLI binaries (static PIE 
    - Optionally SMT-prove core kernels with `zero --experimental=prove prove ...`; manage versions via `zero receipt`, `zero revisions`, and `zero rollback --to <digest>`.
 7. **Run standalone:** `printf '2+3b-1' | ./expr-cli/app` → `1+3b`.
 
+---
+
+## Deep Dive: `examples/ocean-wasm` (WebAssembly + WebGPU)
+
+[`examples/ocean-wasm`](https://github.com/vercel-labs/zerolang/tree/main/examples/ocean-wasm) (authored in PRs `#596` and `#602` by `@ctate`, with no compiler or assembler) pairs a **5,970-byte** (`3,144` B gzipped) hand-authored `wasm32-browser` module (`src/wasm32/ocean.hex` → `ocean.wasm`) with a 136-line WebGPU raymarching shader (`ocean.wgsl`) and a static `index.html`:
+
+- **Architecture:** Zero host imports, fixed `256`-page (`16 MiB`) linear memory, `14` functions, `v128` SIMD (`f32x4`). Exports `memory`, `prepare(time_sec)`, `step_frame(w, h, time_ms, flags)`, and `buffer_table_ptr()` (returning `0x485140`, which holds 9 `(offset, byteLength)` GPU upload descriptors for uniforms, two `256×256` FFT wave cascades + slopes/Jacobians, `32×32` conservative block height bounds, and two baked static LUTs).
+- **Performance & parity:** `5.47 ms` median `step_frame` on 1 Xeon vCPU (Node/V8); `~8.4 ms` on Apple M1 Chrome WebGPU holding **60 fps** at `1080×1080` and `1080×1920`. Matches native x86-64 `examples/ocean` at `51.29 dB` PSNR (`f32`) / `49.66 dB` PSNR (`f16`), with `0` differing bytes across all 4.46 MB of GPU upload buffers on the 10-second loop wrap (`t = 0 ms` vs. `t = 10,000 ms`).
+- **Four verification layers:**
+  1. `zero fmt` / `zero lint-offsets` / `zero lint` (offset rulers, comments, and no drift between `ocean.hex` and committed `ocean.wasm`).
+  2. `zero validate-wasm --target wasm32-browser --require-padded` (zero imports, 5-byte padded LEB128 headers, fixed 16 MiB memory).
+  3. `zero verify-wasm-leaf --target wasm32-browser` — statically proves **safety & termination** (not visual/physics correctness): **2,391 / 2,391** dual-decoded instructions (`builtin-wasm32`), **23 / 23** bounded loops, **138** memory ops proved in-bounds, `0` indirect calls, `maxStackDepth: 5`.
+  4. `specs/buffer_table_ptr.spec.json` (`zerolang-spec-v1` asserting `ptr == 4739392`) + `tests/ocean-wasm.test.ts` (loop wrap & visual parity).
+
+---
+
+## Hands-On `wasm32-browser` Trial: 529-Byte Conway's Game of Life (`life.hex` → `life.wasm`)
+
+Hand-authored a `128×128` toroidal Conway's Game of Life module directly in framed hex (`life.hex`) and ran it through the full `zero v0.14.3` Wasm verification pipeline:
+
+- **Memory layout (2 fixed pages = 131,072 B, 0 imports):** `0x00000..0x03fff` `gridA` (current `u8` grid), `0x04000..0x07fff` `gridB` (next `u8` grid), `0x08000..0x17fff` `rgba` (`128×128` `u32` RGBA framebuffer for zero-copy `ImageData` rendering).
+- **Exports (5 functions):** `clear()`, `set_cell(x, y, v)`, `get_cell(x, y)`, `render(alive, dead) -> pop`, `step(alive, dead) -> pop`.
+- **Verification results:**
+  - `zero fmt --check` (`format-ok`), `zero lint-offsets` (`offsets-match`), `zero lint` (`lint-clean`).
+  - `zero pack`: **529 bytes** (`383` code bytes), `0` gaps, `sha256:7037bb8c522fcfede86fdd53796549b39ba02133a8e82381489becb024955ade`.
+  - `zero validate-wasm --target wasm32-browser --require-padded`: `valid`.
+  - `zero verify-wasm-leaf --target wasm32-browser`: **`verified`** — `198 / 198` dual-decoded instructions (`builtin-wasm32`), `5 / 5` bounded loops, `18 / 18` memory ops proved in-bounds, `0` indirect calls, `maxStackDepth: 4`.
+  - **Semantic tests:** `zero trace --invoke get_cell` traced in 11 steps/fuel; Node V8 passed Blinker period-2 oscillation, RGBA framebuffer writes, and full 512-step toroidal Glider wraparound.
+- **Verifier takeaway:** `verify-wasm-leaf` initially rejected `((y & 127) << 7) | (x & 127)` as `memory-out-of-bounds` because its abstract interpreter does not bound `i32.or`; replacing that single byte (`0x72` `i32.or` → `0x6a` `i32.add`) let interval analysis prove all 18 memory ops in-bounds with zero size change.
+
+
