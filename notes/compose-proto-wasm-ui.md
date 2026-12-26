@@ -135,3 +135,40 @@ Comparing where Protobuf buffers live when writing WAT by hand:
 
 * **Phase-aware state reads:** Store mutable node properties in primitive Compose states (`mutableFloatStateOf`, `mutableIntStateOf`, `mutableStateListOf`). Read animated/scroll values inside `Modifier.offset { ... }` or `Modifier.graphicsLayer { ... }` so 120Hz updates skip recomposition and only invalidate layout/draw.
 * **Debuggability bonus:** Because every host ↔ Wasm message is standard Protobuf wire bytes, entire UI sessions can be recorded, replayed, or inspected live with `protoc --decode`.
+
+---
+
+## 6. Prototype Roadmap
+
+### Milestone 1: Lock Down the FFI Spec & Minimal `.proto`
+* **Fixed Host FFI (~15 imports):**
+  * Read: `pb_get_i32`, `pb_get_f32`, `pb_get_i64`, `pb_get_sub`, `pb_get_bytes(msg, field, dst_ptr, max_len)`
+  * Write: `pb_new_builder`, `pb_put_i32`, `pb_put_f32`, `pb_put_str(b, field, ptr, len)`, `pb_begin_sub` / `pb_end_sub`
+  * All handles are frame-scoped `i32` slab indices reset in `O(1)` when the Wasm entrypoint returns.
+* **Minimal `.proto`:**
+  * `PatchBatch { repeated UiOp ops = 1; }` (`CreateNode`, `SetProp`, `SetModifier`, `InsertChild`, `RemoveChild`, `DisposeNode`)
+  * `Event` (`OnClick`, `OnTextChange`, `OnPreScroll`, `OnBuildItem`, `OnMeasure`)
+  * Start with 6 nodes (`Column`, `Row`, `Box`, `Text`, `Button`, `BasicTextField`) + basic modifiers (`padding`, `size`, `background`, `clickable`, `offset`).
+
+### Milestone 2: Native C/Rust Runtime + Protobuf Engine (Linux First)
+* Pick embedded AOT runtime: **WAMR (C/C++)** (smallest Android footprint, `wamrc` AOT + fast interpreter) or **Wasmtime (Rust)** (Cranelift AOT/JIT, ergonomic Rust FFI).
+* Implement the zero-parsing **scan-and-index reader** (generation-tagged `offsets[64]`) and **append-only builder** directly in the C/Rust host layer.
+* Write a minimal `counter.wat` module, verify emitted `PatchBatch` bytes with `protoc --decode`, and microbenchmark a 1,000-field build and a 2-field `PreScroll` round-trip.
+
+### Milestone 3: Minimal Android Compose Host ("Hello Counter")
+* Wire the native `.so` into a minimal Jetpack Compose app via JNI (`init(wasmBytes)`, `dispatchEvent(eventBytes): ByteBuffer` returning a zero-copy `DirectByteBuffer`).
+* Implement Kotlin `UiTreeStore` with `UiNode` instances backed by primitive Compose states (`mutableStateOf`, `mutableFloatStateOf`, `mutableStateListOf`).
+* Verify `OnClick` → UI-thread WAT → single `SetProp(text_id, "Count: 1")` → recomposes only that `Text` node.
+
+### Milestone 4: Prove the 4 Hard Compose Boundaries
+Build 4 focused stress-test screens in WAT and profile with Android GPU/Frame Timeline (targeting zero jank at 120Hz):
+1. **IME / `BasicTextField`:** Live phone/currency formatter in WAT; test Gboard swipe-typing, autocorrect, and mid-string cursor edits.
+2. **`LazyColumn` (50,000 items):** Synchronous on-demand `wasm.buildItem(listId, index)` + `wasm.disposeItem(nodeId)` during fast flings.
+3. **`NestedScrollConnection` (Collapsing Header):** Synchronous `onPreScroll` Protobuf updating a `mutableFloatStateOf` read inside `Modifier.graphicsLayer { translationY = ... }` (0 recompositions per scroll frame).
+4. **Custom `Layout` / `MeasurePolicy` (`FlowRow`):** Re-entrant `wasm.measure` calling host `measure_child` / `place_child` via Protobuf.
+
+### Milestone 5: Host Primitives & Real-App Readiness
+* Expose one real `AndroidView` primitive (e.g., `WebView` or `ExoPlayer`) + imperative commands (`Play`, `Pause`, `ScrollToItem`).
+* Add a `Canvas` node accepting a Protobuf `DrawCommand` display list (`DrawRect`, `DrawCircle`, `DrawPath`) for custom vector UI.
+* Add a **background Wasm worker** (or host async I/O primitives) for HTTP/JSON/DB so heavy work stays off the Main thread and only dispatches small state-update events to the UI-thread Wasm.
+
