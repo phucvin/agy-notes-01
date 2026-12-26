@@ -27,11 +27,34 @@ The high-level Wasm + Protobuf architecture **works on iOS/SwiftUI** and has a *
   * **Interpreter** (WAMR fast-interp, Wasmi, Wasm3): allows dynamic `.wasm` loading, but ~5–20× slower than AOT (often fine for small hand-written WAT event handlers, tighter for 120Hz scroll/layout loops). Also note Apple's App Store Guideline 2.5.2 restricts dynamically downloading executable code that changes app behavior outside JS/WebKit.
 
 ### 2. Dynamic Modifier Chains Fight SwiftUI's Static Type System
-* In Compose, `Modifier` is a runtime linked list, so folding a dynamic `repeated Modifier` proto in a loop is natural and fast.
-* In SwiftUI, every modifier wraps the view in a **new compile-time generic type** (`ModifiedContent<V, _PaddingLayout>`).
-* Applying an arbitrary ordered list of Protobuf modifiers forces either:
-  * Recursive `@ViewBuilder` / `AnyView` type-erasure (breaks structural identity and slows down SwiftUI diffing), **or**
-  * A **fixed canonical modifier order** (e.g., always `padding` → `background` → `clip` → `offset`), trading away arbitrary modifier ordering for clean SwiftUI diffing.
+* **Compose (runtime linked list):** `Modifier` is a single interface chained at runtime, so folding an arbitrary `repeated Modifier` proto in a loop keeps the exact same type (`Modifier`):
+  ```kotlin
+  var mod: Modifier = Modifier
+  for (m in protoModifiers) {
+      mod = when (m.kind) {
+          PADDING -> mod.padding(m.dp.dp)
+          BG      -> mod.background(Color(m.argb))
+          CLIP    -> mod.clip(RoundedCornerShape(m.radius.dp))
+      }
+  }
+  Text(text, modifier = mod)
+  ```
+* **SwiftUI (compile-time nested generics):** Every modifier wraps the view in a **new generic struct** (`ModifiedContent<ModifiedContent<Text, _PaddingLayout>, _BackgroundStyleModifier<Color>>`). SwiftUI's `AttributeGraph` uses this static generic type tree as the view's **structural identity**, so Swift rejects reassigning `some View` inside a loop.
+* **Why `AnyView` & recursive `@ViewBuilder` hurt:**
+  * **`AnyView` loop:** Wrapping each dynamic modifier in `AnyView(...)` adds heap boxes and runtime type-metadata checks, and **destroys structural identity** whenever Wasm adds/removes/reorders a modifier—causing SwiftUI to tear down and recreate the inner view (resetting `@State`, dismissing the keyboard, jumping scroll position, and cancelling animations).
+  * **Recursive `@ViewBuilder`:** Swift's compiler rejects infinite generic recursion in `some View`, forcing `AnyView` to break the cycle anyway; even with a fixed max depth, inserting/removing a modifier at index `0` shifts every downstream slot and still breaks identity.
+* **Standard SwiftUI workaround — Fixed Canonical Modifier Order:**
+  Apply known modifier slots in one static order with no-op defaults so the concrete generic type **never changes** across Wasm patches:
+  ```swift
+  baseView
+      .padding(props.innerPadding)           // 0 when unset
+      .background(props.backgroundColor)     // .clear when unset
+      .clipShape(RoundedRectangle(cornerRadius: props.cornerRadius))
+      .padding(props.outerPadding)           // 0 when unset
+      .opacity(props.opacity)                // 1.0 when unset
+      .offset(x: props.offsetX, y: props.offsetY)
+  ```
+  *Trade-off:* Loses arbitrary single-node modifier ordering (`padding → background → padding`); when needed, Wasm wraps the node in an extra `Box`/`ZStack` container or drops down to UIKit (`UIView`).
 
 ### 3. Missing Synchronous Hooks (`NestedScroll` & `TextField`/IME)
 * **No `NestedScrollConnection` equivalent:** SwiftUI lacks a synchronous `onPreScroll(available) -> consumed` API. `onScrollGeometryChange` (iOS 18+) is observational/reactive rather than synchronous pixel arbitration. True collapsing-header nested scroll requires dropping down to UIKit (`UIScrollViewDelegate`).
