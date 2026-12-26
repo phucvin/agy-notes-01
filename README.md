@@ -28,6 +28,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/blood-lang.md`](notes/blood-lang.md) — Blood (`blood-lang.org` / `anomalyco/blood` v0.0.19) overview, typed effects & verification, live Linux `x86_64` `fib` Wasm size measurements, LLVM 19 IR pipeline, and per-function relocatable machine-code dev backend.
 - [`notes/jz.md`](notes/jz.md) — JZ / JavaScript Zero (`jz.js.org` / `dy/jz`) AOT JS-to-Wasm compiler: pipeline (`subscript` → `jzify` → type inference → `watr`), 4-layer memory management (bump alloc, `$__esc` arena/loop rewind, precise sliding compaction, `memory.fixed`) with JS/WAT examples, NaN-boxed closures & mutable cells, and multi-module composition.
 - [`notes/compose-proto-wasm-ui.md`](notes/compose-proto-wasm-ui.md) — Driving and live-patching Android Jetpack Compose UIs from hand-written UI-thread Wasm/WAT using zero-parsing scan-and-index/append-only Protobuf messages via a native C/Rust host FFI.
+- [`notes/swiftui-proto-wasm-ui.md`](notes/swiftui-proto-wasm-ui.md) — Applying the Wasm/WAT + Protobuf UI architecture to iOS/SwiftUI: FFI advantages, 5 iOS/SwiftUI challenges (W^X/no JIT, static modifier types, missing nested scroll & IME hooks, 3-phase isolation, `LazyVStack` eviction), and SwiftUI + UIKit hybrid strategy.
 
 ## Skills
 
