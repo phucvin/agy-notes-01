@@ -18,7 +18,7 @@ The high-level Wasm + Protobuf architecture **works on iOS/SwiftUI** and has a *
 
 ---
 
-## 2. Five Challenges Specific to iOS & SwiftUI
+## 2. Challenges Specific to iOS & SwiftUI
 
 ### 1. No JIT on iOS (W^X & App Store Guideline 2.5.2)
 * iOS enforces **W^X (Write XOR Execute)** and forbids runtime JIT compilation in App Store apps (no Cranelift/Wasmtime JIT or on-device `.wasm` → native AOT compilation).
@@ -67,6 +67,34 @@ The high-level Wasm + Protobuf architecture **works on iOS/SwiftUI** and has a *
 ### 5. `LazyVStack` Lifecycle & Cell Recycling
 * SwiftUI's `LazyVStack` / `List` does not expose deterministic cell-recycling or disposal callbacks equivalent to Compose's `LazyColumn` + `DisposableEffect` (`onDisappear` can fire late or inconsistently).
 * Managing Wasm node creation and eviction for a 50,000-item list is significantly cleaner when backed by UIKit's `UICollectionView`.
+
+### 6. View-Specific Modifiers (Not Universal Like Compose's `Modifier`)
+* Many SwiftUI modifiers only exist on **specific concrete types**, not on `View`: `.resizable()` only works on `Image` (breaks if applied after `.padding()`/`.frame()`), `Text + Text` concatenation only works on `Text`, and `.listRowInsets`/`.listRowSeparator`/`.swipeActions` only work on direct `List` children.
+* **Impact:** Type-specific props must be applied inside each `case .image:` / `case .text:` switch branch *before* generic modifiers wrap the view.
+
+### 7. Modals, Sheets, Alerts & `NavigationStack`
+* `.sheet`, `.fullScreenCover`, `.alert`, and `.popover` are modifiers attached to a specific ancestor view: attaching two `.sheet` modifiers to one view silently drops one, and removing/reparenting an anchor node during a Wasm patch can dismiss or orphan an open sheet.
+* `NavigationStack(path:)` requires `Hashable` routes and `.navigationDestination(for:)` registered on a non-lazy ancestor (registering inside `LazyVStack` fails at runtime).
+* **Impact:** Requires a dedicated **host-level presentation & navigation coordinator** rather than attaching modals/routes to arbitrary tree nodes.
+
+### 8. Transactions & Per-Property Animations
+* SwiftUI animations propagate via **`Transaction`s** (`withAnimation { ... }`): wrapping a mixed `PatchBatch` in `withAnimation` accidentally animates snapped properties alongside animated ones.
+* `matchedGeometryEffect` requires `@Namespace` values, which cannot be forged from raw Protobuf IDs without a host-managed namespace registry.
+* **Impact:** Partition animated vs. non-animated ops into separate transactions, or attach explicit `.animation(spec, value: prop)` per animatable property.
+
+### 9. `@FocusState` Is a View Property Wrapper, Not a Reference Object
+* Unlike Compose's `FocusRequester()` (which can live in a `nodeId -> FocusRequester` map), SwiftUI's `@FocusState` must live on a `View` struct.
+* **Impact:** Hoist a single `@FocusState var focusedNodeId: Int32?` at the root host view and pass `FocusState<Int32?>.Binding` down to focusable nodes (`.focused($focusedNodeId, equals: node.id)`).
+
+### 10. Measuring Views (`GeometryReader`) & Preference Loops
+* Unlike Compose's passive `Modifier.onSizeChanged` / `onGloballyPositioned`, SwiftUI's `GeometryReader` is **greedy** and alters layout if wrapped directly around a node.
+* Measurement must use `.background(GeometryReader { ... })` + `PreferenceKey` (or `onGeometryChange` on iOS 16+/18+), and feeding measured sizes back into Wasm to emit layout patches can trigger *"Bound preference tried to update multiple times per frame"* feedback loops.
+
+### 11. Opaque Gesture Arbitration (Especially Inside `ScrollView`)
+* Unlike Compose's `pointerInput` (`PointerEventPass` + `change.consume()`), SwiftUI gesture arbitration is opaque: adding a `DragGesture` to a child inside `ScrollView` blocks scrolling unless tuned with `simultaneousGesture` / `minimumDistance`, and Wasm cannot imperatively cancel an in-flight system gesture.
+
+### 12. OS-Bundled Fragmentation (vs. App-Bundled Compose)
+* Compose ships inside the APK (uniform behavior across Android versions), whereas SwiftUI ships inside the iOS OS image—critical capabilities are OS-gated (`Layout` = iOS 16+, `@Observable` = iOS 17+, `onScrollGeometryChange` = iOS 18+) and layout/diffing quirks vary across iOS releases for the exact same Protobuf input.
 
 ---
 
