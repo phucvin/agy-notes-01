@@ -26,6 +26,7 @@ Notes and artifacts from conversations with Antigravity
 - [`notes/agent-rewrite-to-wasm-assembly.md`](notes/agent-rewrite-to-wasm-assembly.md) — Feasibility of AI agents rewriting high-level modules into Wasm/assembly, rewrite strategies (Rust/C/Zig-to-Wasm, direct synthesis, superoptimization), and industry behavioral verification options (differential fuzzing, shadow traffic, symbolic/SMT, Alive2, SAW).
 - [`notes/goose-lang.md`](notes/goose-lang.md) — The Goose programming language (`aardappel/goose`): heapless compiler-managed data stacks, inline layouts, two-mode enums, relative refs, benchmarks, and a deep dive into limitations (what is difficult vs. impossible).
 - [`notes/blood-lang.md`](notes/blood-lang.md) — Blood (`blood-lang.org` / `anomalyco/blood` v0.0.19) overview, typed effects & verification, live Linux `x86_64` `fib` Wasm size measurements, LLVM 19 IR pipeline, and per-function relocatable machine-code dev backend.
+- [`notes/jz.md`](notes/jz.md) — JZ / JavaScript Zero (`jz.js.org` / `dy/jz`) AOT JS-to-Wasm compiler: pipeline (`subscript` → `jzify` → type inference → `watr`), 4-layer memory management (bump alloc, `$__esc` arena/loop rewind, precise sliding compaction, `memory.fixed`) with JS/WAT examples, NaN-boxed closures & mutable cells, and multi-module composition.
 
 ## Skills
 
